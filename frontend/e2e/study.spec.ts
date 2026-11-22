@@ -12,8 +12,8 @@ const events = [
   { type: 'turn_start', round: 0, persona: 0 },
   { type: 'delta', persona: 0, text: '$12 is a lot ' },
   { type: 'turn', round: 0, persona: 0, kind: 'answer', text: '$12 is a lot on a stipend.' },
-  { type: 'scores', scores: [{ purchase_intent: 2, willingness_to_pay: '$5', top_driver: '', top_objection: 'price', quote: '' },
-                             { purchase_intent: 4, willingness_to_pay: '$12', top_driver: '', top_objection: '', quote: '' }] },
+  { type: 'scores', scores: [{ persona: 0, purchase_intent: 2, willingness_to_pay: '$5', top_driver: '', top_objection: 'price', quote: '' },
+                             { persona: 1, purchase_intent: 4, willingness_to_pay: '$12', top_driver: '', top_objection: '', quote: '' }] },
   { type: 'report', markdown: '## Executive summary\nPrice is the main barrier.' },
   { type: 'status', status: 'done' },
   { type: 'cost', usd: 0.84 },
@@ -41,6 +41,7 @@ test('brief → live discussion → report → interview', async ({ page }) => {
   await expect(page.getByText('$12 is a lot on a stipend.')).toBeVisible()
   await expect(page.getByText('Price is the main barrier.')).toBeVisible()
   await expect(page.getByTestId('status')).toHaveText('done · $0.84')
+  await expect(page.locator('article img')).toHaveCount(0)  // model output can't load remote images
 
   await page.getByPlaceholder(/Ask Priya/).fill('What price would work?')
   await page.getByRole('button', { name: 'Ask' }).click()

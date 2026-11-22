@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 from sse_starlette.sse import EventSourceResponse
 
-from app.db import PersonaRow, Study, TurnRow
+from app.db import DISCUSSION_KINDS, INTERVIEW_KINDS, PersonaRow, Study, TurnRow
 from app.llm import Meter
 from app.panel import StudyRun
 from app.report import interview
@@ -18,7 +18,7 @@ from app.schemas import Persona, StudySpec
 
 log = logging.getLogger(__name__)
 MAX_PDF_BYTES = 10 * 1024 * 1024
-CHANNEL_TTL_S = 600
+MAX_ACTIVE = 3  # concurrent studies + interview replies; bounds spend from runaway clients
 
 
 class Channel:
@@ -44,11 +44,15 @@ class Channel:
             i += len(batch)
             for event in batch:
                 yield event
-            if done and i >= len(self.history):
+            if done:
                 return
 
 
 def require_token(request: Request) -> None:
+    # Browsers label cross-site requests; refusing them stops other websites from starting
+    # (paid) studies against a local server, even when no token is configured.
+    if request.headers.get("sec-fetch-site") == "cross-site":
+        raise HTTPException(403, "Cross-site requests are not allowed")
     token = request.app.state.settings.app_token
     if token is None:
         return
@@ -58,6 +62,17 @@ def require_token(request: Request) -> None:
 
 
 router = APIRouter(prefix="/api", dependencies=[Depends(require_token)])
+
+
+def spawn(state, coro) -> asyncio.Task:
+    """Run work in the background, held in app state so it can't be garbage-collected mid-run."""
+    if len(state.tasks) >= MAX_ACTIVE:
+        coro.close()
+        raise HTTPException(429, "Too much work in progress; try again when a study finishes")
+    task = asyncio.create_task(coro)
+    state.tasks.add(task)
+    task.add_done_callback(state.tasks.discard)
+    return task
 
 
 def load(engine, study_id: int):
@@ -84,6 +99,8 @@ async def create_study(
         if len(data) > MAX_PDF_BYTES or not data.startswith(b"%PDF"):
             raise HTTPException(422, "Attachment must be a PDF under 10 MB")
     state = request.app.state
+    if len(state.tasks) >= MAX_ACTIVE:  # check before creating the row
+        raise HTTPException(429, "Too much work in progress; try again when a study finishes")
     llm = state.llm_factory(Meter(state.settings.budget_usd))
     with Session(state.engine) as s:
         study = Study(brief=brief, panel_size=panel_size, rounds=rounds)
@@ -92,21 +109,20 @@ async def create_study(
         study_id = study.id
 
     channel = state.channels[study_id] = Channel()
-    task = asyncio.create_task(StudyRun(study_id, llm, state.engine, channel.publish).run(pdf=data))
-    state.tasks.add(task)
-    task.add_done_callback(state.tasks.discard)
-    task.add_done_callback(lambda _: asyncio.get_running_loop().call_later(
-        CHANNEL_TTL_S, state.channels.pop, study_id, None))
+    task = spawn(state, StudyRun(study_id, llm, state.engine, channel.publish).run(pdf=data))
+    # Once the run ends the DB holds the final state; later viewers get a snapshot, not a replay.
+    task.add_done_callback(lambda _: state.channels.pop(study_id, None))
     return {"id": study_id}
 
 
 @router.get("/studies")
 def list_studies(request: Request):
     with Session(request.app.state.engine) as s:
-        studies = s.exec(select(Study).order_by(Study.id.desc()).limit(100)).all()
-    return [{"id": st.id, "created_at": st.created_at, "status": st.status, "cost_usd": st.cost_usd,
-             "product_name": json.loads(st.spec_json)["product_name"] if st.spec_json else None}
-            for st in studies]
+        rows = s.exec(select(Study.id, Study.created_at, Study.status, Study.cost_usd, Study.spec_json)
+                      .order_by(Study.id.desc()).limit(100)).all()
+    return [{"id": id_, "created_at": created, "status": status, "cost_usd": cost,
+             "product_name": json.loads(spec)["product_name"] if spec else None}
+            for id_, created, status, cost, spec in rows]
 
 
 @router.get("/studies/{study_id}")
@@ -114,15 +130,14 @@ def get_study(study_id: int, request: Request):
     study, personas, turns = load(request.app.state.engine, study_id)
     interviews: dict[str, list] = {}
     for t in turns:
-        if t.kind.startswith("interview"):
+        if t.kind in INTERVIEW_KINDS:
             interviews.setdefault(str(t.persona_idx), []).append({"kind": t.kind, "text": t.text})
     return {
         **study.model_dump(exclude={"spec_json"}),
         "spec": json.loads(study.spec_json) if study.spec_json else None,
         "personas": [p.model_dump() for p in personas],
-        "turns": [t.model_dump(exclude={"data_json", "study_id"}) for t in turns
-                  if t.kind in ("question", "answer")],
-        "scores": [json.loads(t.data_json) | {"persona": t.persona_idx} for t in turns if t.kind == "score"],
+        "turns": [t.out() for t in turns if t.kind in DISCUSSION_KINDS],
+        "scores": [t.out() for t in turns if t.kind == "score"],
         "interviews": interviews,
     }
 
@@ -130,7 +145,7 @@ def get_study(study_id: int, request: Request):
 @router.get("/studies/{study_id}/events")
 async def study_events(study_id: int, request: Request):
     channel = request.app.state.channels.get(study_id)
-    if channel is None:  # finished long ago or server restarted: send a snapshot instead of a replay
+    if channel is None or channel.closed:  # finished or interrupted: the DB has the final state
         snapshot = get_study(study_id, request)
 
         async def once():
@@ -156,11 +171,14 @@ async def chat(study_id: int, idx: int, body: ChatIn, request: Request):
         raise HTTPException(409, "Interviews open once the study is done")
     if not 0 <= idx < len(personas):
         raise HTTPException(404, "Persona not found")
+    remaining = state.settings.budget_usd - study.cost_usd  # interviews share the study's budget
+    if remaining <= 0:
+        raise HTTPException(402, "This study has used its whole budget")
     spec = StudySpec.model_validate_json(study.spec_json)
-    session = [t for t in turns if t.kind in ("question", "answer")]
-    mine = [t.text for t in turns if t.persona_idx == idx and t.kind.startswith("interview")]
+    session = [t for t in turns if t.kind in DISCUSSION_KINDS]
+    mine = [t.text for t in turns if t.persona_idx == idx and t.kind in INTERVIEW_KINDS]
     history = list(zip(mine[::2], mine[1::2], strict=False))
-    llm = state.llm_factory(Meter(state.settings.budget_usd))
+    llm = state.llm_factory(Meter(remaining))
     queue: asyncio.Queue[str | None] = asyncio.Queue()
 
     async def produce():
@@ -179,10 +197,7 @@ async def chat(study_id: int, idx: int, body: ChatIn, request: Request):
         finally:
             await queue.put(None)
 
-    # Held in app state so a client disconnect can't garbage-collect it mid-write.
-    task = asyncio.create_task(produce())
-    state.tasks.add(task)
-    task.add_done_callback(state.tasks.discard)
+    spawn(state, produce())
 
     async def stream():
         while (chunk := await queue.get()) is not None:

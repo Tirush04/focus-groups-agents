@@ -75,7 +75,7 @@ async def test_parse_returns_validated_output_and_sends_required_params():
     assert kw["output_format"] is Answer
     assert kw["output_config"] == {"effort": "low"}
     assert kw["fallbacks"] == "default" and kw["betas"] == ["server-side-fallback-2026-07-01"]
-    assert kw["cache_control"] == {"type": "ephemeral"}
+    assert "cache_control" not in kw  # breakpoints are placed explicitly by study.user_msg
     assert "thinking" not in kw and "tool_choice" not in kw
     assert llm.cost_usd > 0
 

@@ -39,7 +39,7 @@ def create_app(settings: Settings | None = None, llm_factory=None) -> FastAPI:
         def llm_factory(meter):
             return LLM(client, settings.model, meter)
 
-    app = FastAPI(title="Focus Groups Agents")
+    app = FastAPI(title="Focus Groups Agents", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings, app.state.engine, app.state.llm_factory = settings, engine, llm_factory
     app.state.channels, app.state.tasks = {}, set()
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"],

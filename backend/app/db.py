@@ -1,7 +1,11 @@
+import json
 from datetime import UTC, datetime
 
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Field, SQLModel, create_engine
+
+DISCUSSION_KINDS = ("question", "answer")  # the group transcript every panelist sees
+INTERVIEW_KINDS = ("interview_q", "interview_a")  # 1:1 chats after the session
 
 
 class Study(SQLModel, table=True):
@@ -29,15 +33,22 @@ class TurnRow(SQLModel, table=True):
     study_id: int = Field(foreign_key="study.id", index=True)
     round: int
     persona_idx: int | None = None  # None = moderator
-    kind: str  # question | answer | score | interview_q | interview_a
+    kind: str  # DISCUSSION_KINDS | "score" | INTERVIEW_KINDS
     text: str
     data_json: str | None = None
 
+    def out(self) -> dict:
+        """The one wire format for a turn (live events and snapshots)."""
+        if self.kind == "score":
+            return json.loads(self.data_json) | {"persona": self.persona_idx}
+        return {"round": self.round, "persona": self.persona_idx, "kind": self.kind, "text": self.text}
+
 
 def make_engine(url: str):
-    if url == "sqlite://":  # in-memory: share one connection across sessions
-        engine = create_engine(url, connect_args={"check_same_thread": False}, poolclass=StaticPool)
-    else:
-        engine = create_engine(url, connect_args={"check_same_thread": False} if url.startswith("sqlite") else {})
+    engine = create_engine(
+        url,
+        connect_args={"check_same_thread": False} if url.startswith("sqlite") else {},
+        poolclass=StaticPool if url == "sqlite://" else None,  # in-memory: one shared connection
+    )
     SQLModel.metadata.create_all(engine)
     return engine

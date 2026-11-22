@@ -57,7 +57,7 @@ npm run dev                                 # http://localhost:5173 (proxies /ap
 
 ```bash
 cp backend/.env.example backend/.env        # add your key; set APP_TOKEN if this host is reachable by others
-docker compose up --build                   # http://localhost:8080
+docker compose up --build                   # http://localhost:8080 (bound to localhost only)
 ```
 
 nginx serves the UI and proxies `/api` with buffering off, so the live stream works. SQLite lives in the `data` volume.
@@ -68,14 +68,25 @@ nginx serves the UI and proxies `/api` with buffering off, so the live stream wo
 |---|---|---|
 | `ANTHROPIC_API_KEY` | *required* | The app refuses to start without it |
 | `MODEL` | `claude-opus-5-5` | `claude-sonnet-5-5` or `claude-haiku-5-5` give cheaper panels |
-| `BUDGET_USD` | `3.0` | Per-study spend cap. The study stops cleanly and is marked failed when it's hit |
-| `APP_TOKEN` | unset | When set, every `/api` route except `/api/health` requires `Authorization: Bearer <token>` |
+| `BUDGET_USD` | `3.0` | Per-study spend cap, shared by the study and its interviews. When it's hit the study stops cleanly and is marked failed |
+| `APP_TOKEN` | unset | When set (16+ characters, e.g. `openssl rand -hex 32`), every `/api` route except `/api/health` requires `Authorization: Bearer <token>` |
 | `DB_URL` | `backend/focus.db` (SQLite) | |
 | `CORS_ORIGINS` | `["http://localhost:5173"]` | Only needed when the UI is served from another origin |
 
 **Cost:** a typical study (8–10 personas, 3 rounds) costs about $0.70–1.20 on Opus 5.5. The live room shows spend as it
 accrues. Every call uses prompt caching: the transcript is sent as one block per turn, so each panelist's growing
 context stays a cached prefix.
+
+## Security
+
+- **Spend:** each study has a hard budget, shared with its follow-up interviews, and at most 3 studies or interview
+  replies run at once (HTTP 429 beyond that). Also set a monthly spend limit on your API key in the Anthropic Console.
+- **Local use:** the backend refuses requests that browsers label cross-site, so a malicious page can't start paid
+  studies against your local server. Docker publishes the UI on `127.0.0.1` only.
+- **Exposing it on a server:** set `APP_TOKEN`, and put a TLS-terminating proxy (e.g. Caddy) in front of port 8080,
+  because the token must not travel over plain HTTP. nginx already rate-limits `/api` and sends CSP and nosniff headers.
+- **Untrusted inputs:** briefs and PDFs can contain prompt injections. The model has no tools or secrets, so the worst
+  case is a skewed report. The UI renders model Markdown without raw HTML or remote images.
 
 ## Development
 

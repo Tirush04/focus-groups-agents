@@ -47,7 +47,7 @@ class LLM:
     def _kwargs(self, system: str, messages: list, effort: str) -> dict:
         return {
             "model": self.model, "max_tokens": MAX_TOKENS, "system": system, "messages": messages,
-            "output_config": {"effort": effort}, "cache_control": {"type": "ephemeral"},
+            "output_config": {"effort": effort},
             "betas": [FALLBACK_BETA], "fallbacks": "default",
         }
 

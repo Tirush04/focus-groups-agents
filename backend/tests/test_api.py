@@ -48,7 +48,7 @@ async def test_events_stream_replays_and_ends():
         await wait_done(c, sid)
         r = await c.get(f"/api/studies/{sid}/events")
         events = [json.loads(line[5:]) for line in r.text.splitlines() if line.startswith("data:")]
-        assert events[0]["type"] in ("status", "spec") and events[-1]["type"] == "end"
+        assert events[0]["type"] in ("status", "snapshot") and events[-1]["type"] == "end"
 
 
 async def test_interview_streams_reply_and_is_stored():
@@ -80,7 +80,7 @@ async def test_rejects_non_pdf_upload():
 
 
 async def test_token_required_when_configured():
-    async with make_client(token="s3cret") as c:
+    async with make_client(token="s3cret-token-0123456789") as c:
         assert (await c.get("/api/studies")).status_code == 200
         assert (await c.get("/api/studies", headers={"Authorization": "Bearer wrong"})).status_code == 401
         assert (await c.get("/api/health", headers={"Authorization": ""})).status_code == 200
@@ -153,3 +153,34 @@ async def test_channel_replays_to_late_and_concurrent_subscribers():
     await ch.publish({"type": "end"})
     assert await early == ["a", "b", "end"]
     assert await collect() == ["a", "b", "end"]  # subscribe after close
+
+
+async def test_cross_site_requests_are_refused():
+    async with make_client() as c:
+        r = await c.post("/api/studies", data={"brief": BRIEF}, headers={"Sec-Fetch-Site": "cross-site"})
+        assert r.status_code == 403
+        assert (await c.get("/api/studies", headers={"Sec-Fetch-Site": "same-origin"})).status_code == 200
+
+
+@pytest.mark.parametrize("token", ["", "short"])
+def test_weak_app_token_is_rejected_at_startup(token):
+    from pydantic import ValidationError
+    with pytest.raises(ValidationError, match="APP_TOKEN"):
+        Settings(anthropic_api_key="k", app_token=token)
+
+
+async def test_concurrency_cap_returns_429(monkeypatch):
+    monkeypatch.setattr("app.routes.MAX_ACTIVE", 0)
+    async with make_client() as c:
+        assert (await c.post("/api/studies", data={"brief": BRIEF})).status_code == 429
+        assert (await c.get("/api/studies")).json() == []  # no orphaned row
+
+
+async def test_interviews_share_the_study_budget():
+    settings = Settings(anthropic_api_key="k", db_url="sqlite://", budget_usd=0.0)
+    app = create_app(settings, llm_factory=lambda meter: FakeLLM(results()))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+        sid = (await c.post("/api/studies", data={"brief": BRIEF, "panel_size": 4, "rounds": 1})).json()["id"]
+        await wait_done(c, sid)
+        r = await c.post(f"/api/studies/{sid}/personas/0/chat", json={"message": "hi"})
+        assert r.status_code == 402

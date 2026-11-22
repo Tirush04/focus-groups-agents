@@ -147,3 +147,11 @@ async def test_parallel_failure_cancels_sibling_calls():
         assert "budget" in s.get(Study, sid).error
     await asyncio.sleep(0.3)  # give any un-cancelled siblings time to finish
     assert finished == []
+
+
+async def test_scores_are_not_broadcast_as_turns_and_carry_their_persona():
+    engine = make_engine("sqlite://")
+    events = await run(FakeLLM(results()), engine, new_study(engine))
+    assert all(e["kind"] in ("question", "answer") for e in events if e["type"] == "turn")
+    scores = next(e for e in events if e["type"] == "scores")["scores"]
+    assert [s["persona"] for s in scores] == [0, 1, 2, 3]

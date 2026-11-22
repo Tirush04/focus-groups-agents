@@ -8,9 +8,9 @@ from sqlmodel import Session
 from app import prompts
 from app.db import PersonaRow, Study, TurnRow
 from app.llm import LLMError
-from app.report import score_stats, write_report
+from app.report import write_report
 from app.schemas import ModeratorMove, Persona, PersonaScore, StudySpec
-from app.study import analyze_brief, generate_personas, persona_system, transcript_blocks
+from app.study import analyze_brief, generate_personas, persona_system, user_msg
 
 log = logging.getLogger(__name__)
 Emit = Callable[[dict], Awaitable[None]]
@@ -21,27 +21,27 @@ class StudyRun:
         self.study_id, self.llm, self.engine, self.emit = study_id, llm, engine, emit
         self.spec: StudySpec | None = None
         self.personas: list[Persona] = []
-        self.turns: list[TurnRow] = []
+        self.turns: list[TurnRow] = []  # the discussion so far (questions + answers)
 
     def _update(self, **fields) -> Study:
-        with Session(self.engine) as s:
+        with Session(self.engine, expire_on_commit=False) as s:
             study = s.get(Study, self.study_id)
-            for k, v in fields.items():
-                setattr(study, k, v)
+            study.sqlmodel_update(fields)
             s.add(study)
             s.commit()
-            s.refresh(study)
             return study
 
-    async def _record(self, turn: TurnRow) -> None:
-        with Session(self.engine) as s:
-            s.add(turn)
+    def _save(self, rows: list) -> None:
+        with Session(self.engine, expire_on_commit=False) as s:
+            s.add_all(rows)
             s.commit()
-            s.refresh(turn)
-        if turn.kind in ("question", "answer"):
-            self.turns.append(turn)
-        await self.emit({"type": "turn", "round": turn.round, "persona": turn.persona_idx,
-                         "kind": turn.kind, "text": turn.text})
+
+    async def _discuss(self, *turns: TurnRow) -> None:
+        """Persist and broadcast discussion turns, then the running cost."""
+        self._save(list(turns))
+        self.turns += turns
+        for t in turns:
+            await self.emit({"type": "turn", **t.out()})
         await self.emit({"type": "cost", "usd": round(self.llm.cost_usd, 4)})
 
     async def run(self, pdf: bytes | None) -> None:
@@ -49,14 +49,13 @@ class StudyRun:
             study = self._update(status="running")
             await self.emit({"type": "status", "status": "running"})
             self.spec = await analyze_brief(self.llm, study.brief, pdf)
+            del pdf  # up to 10 MB; not needed for the rest of the run
             self._update(spec_json=self.spec.model_dump_json())
             await self.emit({"type": "spec", "spec": self.spec.model_dump()})
 
             self.personas = await generate_personas(self.llm, self.spec, study.panel_size)
-            with Session(self.engine) as s:
-                s.add_all(PersonaRow(study_id=self.study_id, idx=i, data_json=p.model_dump_json())
-                          for i, p in enumerate(self.personas))
-                s.commit()
+            self._save([PersonaRow(study_id=self.study_id, idx=i, data_json=p.model_dump_json())
+                        for i, p in enumerate(self.personas)])
             await self.emit({"type": "personas", "personas": [p.model_dump() for p in self.personas]})
 
             await self._first_impressions()
@@ -64,74 +63,65 @@ class StudyRun:
                 await self._moderated_round(r, study.rounds)
             scores = await self._exit_poll(study.rounds + 1)
             report = await write_report(self.llm, self.spec, self.personas, self.turns, scores, self.emit)
-            self._update(status="done", report_md=report)
+            self._update(status="done", report_md=report, cost_usd=round(self.llm.cost_usd, 4))
             await self.emit({"type": "status", "status": "done"})
         except Exception as e:  # any failure must end the study, never leave it hanging
             log.exception("study %s failed", self.study_id)
             error = str(e)[:500] if isinstance(e, LLMError) else "Unexpected error; see server logs."
-            self._try_update(status="failed", error=error)
+            try:
+                self._update(status="failed", error=error, cost_usd=round(self.llm.cost_usd, 4))
+            except Exception:
+                log.exception("could not mark study %s failed", self.study_id)
             await self.emit({"type": "status", "status": "failed", "error": error})
         finally:
-            self._try_update(cost_usd=round(self.llm.cost_usd, 4))
             await self.emit({"type": "end"})
 
-    def _try_update(self, **fields) -> None:
-        try:
-            self._update(**fields)
-        except Exception:
-            log.exception("could not update study %s", self.study_id)
-
-    async def _ask(self, round_: int, question: str) -> None:
-        await self._record(TurnRow(study_id=self.study_id, round=round_, kind="question", text=question))
+    def _question(self, round_: int, text: str) -> TurnRow:
+        return TurnRow(study_id=self.study_id, round=round_, kind="question", text=text)
 
     async def _answer(self, idx: int, round_: int, question: str, context: list[TurnRow]) -> TurnRow:
         p = self.personas[idx]
-        await self.emit({"type": "turn_start", "round": round_, "persona": idx})
+        await self.emit({"type": "turn_start", "persona": idx})
 
         async def on_delta(text: str):
             await self.emit({"type": "delta", "persona": idx, "text": text})
 
-        content = transcript_blocks(context, self.personas) + [
-            {"type": "text", "text": f"The moderator now asks you, {p.name}: {question}"}]
-        text = await self.llm.stream_text(system=persona_system(p, self.spec),
-                                          messages=[{"role": "user", "content": content}],
-                                          effort="low", on_delta=on_delta)
+        text = await self.llm.stream_text(
+            system=persona_system(p, self.spec), effort="low", on_delta=on_delta,
+            messages=[user_msg(context, self.personas, f"The moderator now asks you, {p.name}: {question}")])
         return TurnRow(study_id=self.study_id, round=round_, persona_idx=idx, kind="answer", text=text)
 
     async def _first_impressions(self) -> None:
         question = prompts.FIRST_IMPRESSIONS.format(product_name=self.spec.product_name)
-        await self._ask(0, question)
+        await self._discuss(self._question(0, question))
         answers = await gather_all(self._answer(i, 0, question, []) for i in range(len(self.personas)))
-        for turn in answers:
-            await self._record(turn)
+        await self._discuss(*answers)
 
     async def _moderated_round(self, round_: int, total: int) -> None:
         roster = "\n".join(f"{i}: {p.name} — {p.segment}, {p.stance}" for i, p in enumerate(self.personas))
         system = prompts.MODERATOR.format(product_name=self.spec.product_name, summary=self.spec.summary,
                                           questions="\n".join(f"- {q}" for q in self.spec.research_questions),
                                           roster=roster)
-        content = transcript_blocks(self.turns, self.personas) + [{"type": "text", "text": (
-            f"This is round {round_} of {total}. Choose the next question and 2-5 panelists to answer it.")}]
-        move = await self.llm.parse(ModeratorMove, system=system,
-                                    messages=[{"role": "user", "content": content}], effort="medium")
-        await self._ask(round_, move.question)
+        ask = f"This is round {round_} of {total}. Choose the next question and 2-5 panelists to answer it."
+        move = await self.llm.parse(ModeratorMove, system=system, effort="medium",
+                                    messages=[user_msg(self.turns, self.personas, ask)])
+        await self._discuss(self._question(round_, move.question))
         for idx in pick(move.persona_indexes, len(self.personas)):
-            await self._record(await self._answer(idx, round_, move.question, self.turns))
+            await self._discuss(await self._answer(idx, round_, move.question, self.turns))
 
     async def _exit_poll(self, round_: int) -> list[PersonaScore]:
         question = prompts.EXIT_POLL.format(product_name=self.spec.product_name)
 
         async def poll(idx: int) -> PersonaScore:
-            content = transcript_blocks(self.turns, self.personas) + [{"type": "text", "text": question}]
             return await self.llm.parse(PersonaScore, system=persona_system(self.personas[idx], self.spec),
-                                        messages=[{"role": "user", "content": content}], effort="low")
+                                        effort="low", messages=[user_msg(self.turns, self.personas, question)])
 
         scores = await gather_all(poll(i) for i in range(len(self.personas)))
-        for idx, score in enumerate(scores):
-            await self._record(TurnRow(study_id=self.study_id, round=round_, persona_idx=idx, kind="score",
-                                       text=score.quote, data_json=score.model_dump_json()))
-        await self.emit({"type": "scores", "scores": [s.model_dump() for s in scores],
-                         "stats": score_stats(self.personas, scores)})
+        rows = [TurnRow(study_id=self.study_id, round=round_, persona_idx=i, kind="score", text=s.quote,
+                        data_json=s.model_dump_json()) for i, s in enumerate(scores)]
+        self._save(rows)
+        await self.emit({"type": "scores", "scores": [r.out() for r in rows]})
+        await self.emit({"type": "cost", "usd": round(self.llm.cost_usd, 4)})
         return scores
 
 

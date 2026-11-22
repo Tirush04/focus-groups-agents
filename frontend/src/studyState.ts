@@ -13,8 +13,7 @@ export const initialState: StudyState = {
 
 export function fromDetail(d: StudyDetail): StudyState {
   return {
-    ...initialState, status: d.status, error: d.error, spec: d.spec, personas: d.personas,
-    turns: d.turns.map(t => ({ round: t.round, persona: t.persona_idx, kind: t.kind, text: t.text })),
+    ...initialState, status: d.status, error: d.error, spec: d.spec, personas: d.personas, turns: d.turns,
     scores: d.scores, report: d.report_md ?? '', cost: d.cost_usd, interviews: d.interviews,
   }
 }
@@ -22,7 +21,7 @@ export function fromDetail(d: StudyDetail): StudyState {
 /** Pure reducer over the backend's event stream (see backend/app/panel.py for the event types). */
 export function applyEvent(s: StudyState, e: StudyEvent): StudyState {
   switch (e.type) {
-    case 'snapshot': return { ...fromDetail(e.study as StudyDetail), ended: s.ended }
+    case 'snapshot': return fromDetail(e.study as StudyDetail)
     case 'status': return { ...s, status: e.status as Status, error: (e.error as string) ?? s.error }
     case 'spec': return { ...s, spec: e.spec as Spec }
     case 'personas': return { ...s, personas: e.personas as Persona[] }
@@ -32,14 +31,12 @@ export function applyEvent(s: StudyState, e: StudyEvent): StudyState {
       return { ...s, live: { ...s.live, [p]: (s.live[p] ?? '') + (e.text as string) } }
     }
     case 'turn': {
-      if (e.kind === 'score') return s
       const live = { ...s.live }
       if (e.persona !== null) delete live[e.persona as number]
       return { ...s, live, turns: [...s.turns, { round: e.round, persona: e.persona, kind: e.kind, text: e.text } as Turn] }
     }
     case 'cost': return { ...s, cost: e.usd as number }
-    case 'scores':
-      return { ...s, scores: (e.scores as Omit<Score, 'persona'>[]).map((sc, i) => ({ ...sc, persona: i })) }
+    case 'scores': return { ...s, scores: e.scores as Score[] }
     case 'report_delta': return { ...s, report: s.report + (e.text as string) }
     case 'report': return { ...s, report: e.markdown as string }
     case 'end': return { ...s, ended: true, live: {} }

@@ -3,7 +3,7 @@ from statistics import mean
 
 from app import prompts
 from app.schemas import Persona, PersonaScore, StudySpec
-from app.study import persona_system, transcript_blocks
+from app.study import persona_system, transcript_blocks, user_msg
 
 
 def score_stats(personas: list[Persona], scores: list[PersonaScore]) -> dict:
@@ -42,11 +42,8 @@ async def interview(llm, spec: StudySpec, personas: list[Persona], idx: int, tur
     """history: prior (question, answer) pairs between the researcher and this persona."""
     system = persona_system(personas[idx], spec) + (
         "\n\nThe group session has ended. A researcher is now interviewing you one-on-one about it.")
-    opener = transcript_blocks(turns, personas)
-    messages: list[dict] = []
-    for q, a in history:
-        messages += [{"role": "user", "content": opener + [{"type": "text", "text": q}]},
-                     {"role": "assistant", "content": a}]
-        opener = []
-    messages.append({"role": "user", "content": opener + [{"type": "text", "text": message}]})
+    questions = [q for q, _ in history] + [message]
+    messages = [user_msg(turns, personas, questions[0])]
+    for (_, answer), q in zip(history, questions[1:], strict=True):
+        messages += [{"role": "assistant", "content": answer}, {"role": "user", "content": q}]
     return await llm.stream_text(system=system, messages=messages, effort="low", on_delta=on_delta)

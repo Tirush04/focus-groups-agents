@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { streamEvents, type Persona } from '../api'
+import { streamEvents } from '../api'
 import Interview from '../components/Interview'
 import Report from '../components/Report'
 import { applyEvent, initialState } from '../studyState'
@@ -18,6 +18,7 @@ export default function StudyPage() {
     return () => ctrl.abort()
   }, [id])
 
+  const error = s.error || streamError
   const name = (i: number | null) => (i === null ? 'Moderator' : s.personas[i]?.name ?? `#${i}`)
   return (
     <div className="space-y-8">
@@ -25,12 +26,12 @@ export default function StudyPage() {
         <h1 className="text-2xl font-semibold">{s.spec?.product_name ?? 'Setting up the study…'}</h1>
         <span data-testid="status" className="text-sm text-stone-500">{s.status} · ${s.cost.toFixed(2)}</span>
       </div>
-      {(s.error || streamError) && <p role="alert" className="rounded-md bg-red-50 p-3 text-red-800">{s.error || streamError}</p>}
+      {error && <p role="alert" className="rounded-md bg-red-50 p-3 text-red-800">{error}</p>}
       {s.spec && <p className="text-stone-600">{s.spec.summary}</p>}
 
       {s.personas.length > 0 && (
         <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {s.personas.map((p: Persona) => (
+          {s.personas.map(p => (
             <div key={p.name} className="rounded-lg border border-stone-200 bg-white p-3 text-sm">
               <div className="font-medium">{p.name}, {p.age}</div>
               <div className="text-stone-500">{p.occupation} · {p.location}</div>

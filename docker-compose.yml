@@ -1,12 +1,18 @@
+# Serves on http://localhost:8080 only. To expose it on a server, set APP_TOKEN in backend/.env
+# and put a TLS-terminating proxy (e.g. Caddy) in front — the token must never travel over plain HTTP.
 services:
   backend:
     build: ./backend
     env_file: ./backend/.env
     volumes: [data:/data]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
   frontend:
     build: ./frontend
-    ports: ["8080:80"]
+    ports: ["127.0.0.1:8080:80"]
     depends_on: [backend]
     restart: unless-stopped
 volumes:

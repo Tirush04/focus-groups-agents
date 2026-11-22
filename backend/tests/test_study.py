@@ -46,3 +46,14 @@ async def test_generate_personas_rejects_short_panel(fake_llm):
     llm = fake_llm({PersonaPanel: PersonaPanel(personas=[persona(1)])})
     with pytest.raises(LLMError):
         await generate_personas(llm, SPEC, n=6)
+
+
+def test_user_msg_puts_cache_breakpoint_on_last_transcript_block():
+    from app.db import TurnRow
+    from app.study import user_msg
+    turns = [TurnRow(study_id=1, round=0, kind="question", text="Q?"),
+             TurnRow(study_id=1, round=0, persona_idx=0, kind="answer", text="A.")]
+    content = user_msg(turns, [persona(0)], "Your turn")["content"]
+    assert [("cache_control" in b) for b in content] == [False, True, False]
+    assert content[-1]["text"] == "Your turn"
+    assert "cache_control" not in user_msg([], [persona(0)], "First!")["content"][0]

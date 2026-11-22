@@ -16,8 +16,7 @@ export type Status = 'pending' | 'running' | 'done' | 'failed'
 export type StudySummary = { id: number; created_at: string; status: Status; cost_usd: number; product_name: string | null }
 export type StudyDetail = {
   id: number; status: Status; error: string | null; cost_usd: number; report_md: string | null
-  spec: Spec | null; personas: Persona[]; scores: Score[]
-  turns: { round: number; persona_idx: number | null; kind: Turn['kind']; text: string }[]
+  spec: Spec | null; personas: Persona[]; scores: Score[]; turns: Turn[]
   interviews: Record<string, { kind: string; text: string }[]>
 }
 export type StudyEvent = { type: string; [key: string]: unknown }
@@ -60,28 +59,27 @@ export function parseSSE(buffer: string): { events: StudyEvent[]; rest: string }
   return { events, rest }
 }
 
-/** fetch-based SSE (unlike EventSource it can send the auth header). */
-export async function streamEvents(id: number, onEvent: (e: StudyEvent) => void, signal: AbortSignal) {
-  const res = await request(`/api/studies/${id}/events`, { signal })
-  const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader()
-  let buffer = ''
-  for (;;) {
-    const { value, done } = await reader.read()
-    if (done) return
-    const parsed = parseSSE(buffer + value)
-    buffer = parsed.rest
-    parsed.events.forEach(onEvent)
-  }
-}
-
-export async function chat(id: number, idx: number, message: string, onChunk: (t: string) => void) {
-  const res = await request(`/api/studies/${id}/personas/${idx}/chat`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message }),
-  })
+async function readText(res: Response, onChunk: (text: string) => void) {
   const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader()
   for (;;) {
     const { value, done } = await reader.read()
     if (done) return
     onChunk(value)
   }
+}
+
+/** fetch-based SSE (unlike EventSource it can send the auth header). */
+export async function streamEvents(id: number, onEvent: (e: StudyEvent) => void, signal: AbortSignal) {
+  let buffer = ''
+  await readText(await request(`/api/studies/${id}/events`, { signal }), chunk => {
+    const parsed = parseSSE(buffer + chunk)
+    buffer = parsed.rest
+    parsed.events.forEach(onEvent)
+  })
+}
+
+export async function chat(id: number, idx: number, message: string, onChunk: (t: string) => void) {
+  await readText(await request(`/api/studies/${id}/personas/${idx}/chat`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message }),
+  }), onChunk)
 }

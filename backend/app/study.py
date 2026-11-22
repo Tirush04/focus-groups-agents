@@ -39,3 +39,12 @@ def transcript_blocks(turns: list[TurnRow], personas: list[Persona]) -> list[dic
     def speaker(t):
         return "Moderator" if t.persona_idx is None else personas[t.persona_idx].name
     return [{"type": "text", "text": f"[Round {t.round}] {speaker(t)}: {t.text}"} for t in turns]
+
+
+def user_msg(turns: list[TurnRow], personas: list[Persona], text: str) -> dict:
+    """Transcript + this call's prompt. The cache breakpoint sits on the last transcript block, so
+    the next call from the same system prompt re-reads everything before it instead of re-writing it."""
+    blocks = transcript_blocks(turns, personas)
+    if blocks:
+        blocks[-1]["cache_control"] = {"type": "ephemeral"}
+    return {"role": "user", "content": [*blocks, {"type": "text", "text": text}]}
