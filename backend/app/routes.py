@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import secrets
 from typing import Annotated
 
@@ -15,6 +16,7 @@ from app.panel import StudyRun
 from app.report import interview
 from app.schemas import Persona, StudySpec
 
+log = logging.getLogger(__name__)
 MAX_PDF_BYTES = 10 * 1024 * 1024
 CHANNEL_TTL_S = 600
 
@@ -82,6 +84,7 @@ async def create_study(
         if len(data) > MAX_PDF_BYTES or not data.startswith(b"%PDF"):
             raise HTTPException(422, "Attachment must be a PDF under 10 MB")
     state = request.app.state
+    llm = state.llm_factory(Meter(state.settings.budget_usd))
     with Session(state.engine) as s:
         study = Study(brief=brief, panel_size=panel_size, rounds=rounds)
         s.add(study)
@@ -89,7 +92,6 @@ async def create_study(
         study_id = study.id
 
     channel = state.channels[study_id] = Channel()
-    llm = state.llm_factory(Meter(state.settings.budget_usd))
     task = asyncio.create_task(StudyRun(study_id, llm, state.engine, channel.publish).run(pdf=data))
     state.tasks.add(task)
     task.add_done_callback(state.tasks.discard)
@@ -171,13 +173,19 @@ async def chat(study_id: int, idx: int, body: ChatIn, request: Request):
                 st.cost_usd = round(st.cost_usd + llm.cost_usd, 4)
                 s.add(st)
                 s.commit()
+        except Exception:
+            log.exception("interview failed for study %s persona %s", study_id, idx)
+            await queue.put("\n\n[The reply failed. Please try again.]")
         finally:
             await queue.put(None)
 
+    # Held in app state so a client disconnect can't garbage-collect it mid-write.
+    task = asyncio.create_task(produce())
+    state.tasks.add(task)
+    task.add_done_callback(state.tasks.discard)
+
     async def stream():
-        task = asyncio.create_task(produce())
         while (chunk := await queue.get()) is not None:
             yield chunk
-        await task  # surface errors in logs
 
     return StreamingResponse(stream(), media_type="text/plain; charset=utf-8")

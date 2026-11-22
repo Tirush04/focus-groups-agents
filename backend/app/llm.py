@@ -52,7 +52,7 @@ class LLM:
         }
 
     def _check(self, message) -> None:
-        self.meter.add(self.model, message.usage)
+        self.meter.add(getattr(message, "model", None) or self.model, message.usage)  # fallback may differ
         if message.stop_reason == "refusal":
             category = getattr(message.stop_details, "category", None)
             raise LLMError(f"Model refused the request (category: {category}).")

@@ -90,3 +90,60 @@ async def test_budget_exceeded_fails_study_cleanly():
         study = s.get(Study, sid)
     assert study.status == "failed" and "budget" in study.error
     assert events[-1]["type"] == "end"
+
+
+async def test_end_is_emitted_even_if_db_update_fails(monkeypatch):
+    class Broke(FakeLLM):
+        async def parse(self, schema, **kw):
+            raise RuntimeError("boom")
+
+    engine = make_engine("sqlite://")
+    sid = new_study(engine)
+    run_ = StudyRun(sid, Broke(results()), engine, None)
+    events = []
+
+    async def emit(e):
+        events.append(e)
+    run_.emit = emit
+    real_update = run_._update
+
+    def flaky_update(**fields):
+        if "status" in fields and fields["status"] == "failed" or "cost_usd" in fields:
+            raise RuntimeError("database is locked")
+        return real_update(**fields)
+    monkeypatch.setattr(run_, "_update", flaky_update)
+    await run_.run(pdf=None)
+    assert events[-1]["type"] == "end"
+
+
+async def test_unexpected_errors_are_not_leaked_to_clients():
+    class Broke(FakeLLM):
+        async def parse(self, schema, **kw):
+            raise RuntimeError("internal detail /secret/path")
+
+    engine = make_engine("sqlite://")
+    sid = new_study(engine)
+    await run(Broke(results()), engine, sid)
+    with Session(engine) as s:
+        assert "secret" not in s.get(Study, sid).error
+
+
+async def test_parallel_failure_cancels_sibling_calls():
+    import asyncio
+    finished = []
+
+    class OneFails(FakeLLM):
+        async def stream_text(self, *, system, **kw):
+            if system.startswith("You are P0,"):
+                raise BudgetExceeded("Study budget exceeded")
+            await asyncio.sleep(0.2)
+            finished.append(system)
+            return "ok"
+
+    engine = make_engine("sqlite://")
+    sid = new_study(engine)
+    await run(OneFails(results()), engine, sid)
+    with Session(engine) as s:
+        assert "budget" in s.get(Study, sid).error
+    await asyncio.sleep(0.3)  # give any un-cancelled siblings time to finish
+    assert finished == []

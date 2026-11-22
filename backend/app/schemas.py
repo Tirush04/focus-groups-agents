@@ -35,7 +35,7 @@ class ModeratorMove(BaseModel):
 
 
 class PersonaScore(BaseModel):
-    purchase_intent: int = Field(description="1 (definitely not) to 5 (definitely would buy).")
+    purchase_intent: Literal[1, 2, 3, 4, 5] = Field(description="1 = definitely not, 5 = definitely would buy.")
     willingness_to_pay: str
     top_driver: str
     top_objection: str

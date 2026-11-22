@@ -89,3 +89,67 @@ async def test_token_required_when_configured():
 async def test_unknown_study_is_404():
     async with make_client() as c:
         assert (await c.get("/api/studies/12345")).status_code == 404
+
+
+async def test_chat_error_is_visible_and_not_stored():
+    settings = Settings(anthropic_api_key="k", db_url="sqlite://")
+
+    class FailsOnChat(FakeLLM):
+        async def stream_text(self, *, system, **kw):
+            if "interviewing you" in system:
+                raise RuntimeError("upstream exploded")
+            return await super().stream_text(system=system, **kw)
+
+    llm = FailsOnChat(results())
+    app = create_app(settings, llm_factory=lambda meter: llm)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+        sid = (await c.post("/api/studies", data={"brief": BRIEF, "panel_size": 4, "rounds": 1})).json()["id"]
+        await wait_done(c, sid)
+        r = await c.post(f"/api/studies/{sid}/personas/0/chat", json={"message": "hi"})
+        assert "reply failed" in r.text and "exploded" not in r.text
+        assert (await c.get(f"/api/studies/{sid}")).json()["interviews"] == {}
+
+
+async def test_snapshot_when_no_live_channel():
+    async with make_client() as c:
+        sid = (await c.post("/api/studies", data={"brief": BRIEF, "panel_size": 4, "rounds": 1})).json()["id"]
+        await wait_done(c, sid)
+        c._transport.app.state.channels.clear()
+        r = await c.get(f"/api/studies/{sid}/events")
+        events = [json.loads(line[5:]) for line in r.text.splitlines() if line.startswith("data:")]
+        assert events[0]["type"] == "snapshot" and events[0]["study"]["status"] == "done"
+
+
+async def test_oversized_pdf_rejected(monkeypatch):
+    monkeypatch.setattr("app.routes.MAX_PDF_BYTES", 10)
+    async with make_client() as c:
+        files = {"pdf": ("x.pdf", b"%PDF-1.4 " + b"x" * 50, "application/pdf")}
+        assert (await c.post("/api/studies", data={"brief": BRIEF}, files=files)).status_code == 422
+
+
+def test_startup_marks_interrupted_studies_failed(tmp_path):
+    from sqlmodel import Session
+
+    from app.db import Study, make_engine
+    url = f"sqlite:///{tmp_path / 'f.db'}"
+    with Session(make_engine(url)) as s:
+        s.add(Study(brief=BRIEF, panel_size=4, rounds=1, status="running"))
+        s.commit()
+    app = create_app(Settings(anthropic_api_key="k", db_url=url), llm_factory=lambda m: None)
+    with Session(app.state.engine) as s:
+        assert s.get(Study, 1).status == "failed"
+
+
+async def test_channel_replays_to_late_and_concurrent_subscribers():
+    from app.routes import Channel
+    ch = Channel()
+    await ch.publish({"type": "a"})
+
+    async def collect():
+        return [e["type"] async for e in ch.subscribe()]
+    early = asyncio.create_task(collect())
+    await asyncio.sleep(0)
+    await ch.publish({"type": "b"})
+    await ch.publish({"type": "end"})
+    assert await early == ["a", "b", "end"]
+    assert await collect() == ["a", "b", "end"]  # subscribe after close

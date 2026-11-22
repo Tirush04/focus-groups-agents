@@ -7,6 +7,7 @@ from sqlmodel import Session
 
 from app import prompts
 from app.db import PersonaRow, Study, TurnRow
+from app.llm import LLMError
 from app.report import score_stats, write_report
 from app.schemas import ModeratorMove, Persona, PersonaScore, StudySpec
 from app.study import analyze_brief, generate_personas, persona_system, transcript_blocks
@@ -67,11 +68,18 @@ class StudyRun:
             await self.emit({"type": "status", "status": "done"})
         except Exception as e:  # any failure must end the study, never leave it hanging
             log.exception("study %s failed", self.study_id)
-            self._update(status="failed", error=str(e)[:500])
-            await self.emit({"type": "status", "status": "failed", "error": str(e)[:500]})
+            error = str(e)[:500] if isinstance(e, LLMError) else "Unexpected error; see server logs."
+            self._try_update(status="failed", error=error)
+            await self.emit({"type": "status", "status": "failed", "error": error})
         finally:
-            self._update(cost_usd=round(self.llm.cost_usd, 4))
+            self._try_update(cost_usd=round(self.llm.cost_usd, 4))
             await self.emit({"type": "end"})
+
+    def _try_update(self, **fields) -> None:
+        try:
+            self._update(**fields)
+        except Exception:
+            log.exception("could not update study %s", self.study_id)
 
     async def _ask(self, round_: int, question: str) -> None:
         await self._record(TurnRow(study_id=self.study_id, round=round_, kind="question", text=question))
@@ -93,7 +101,7 @@ class StudyRun:
     async def _first_impressions(self) -> None:
         question = prompts.FIRST_IMPRESSIONS.format(product_name=self.spec.product_name)
         await self._ask(0, question)
-        answers = await asyncio.gather(*(self._answer(i, 0, question, []) for i in range(len(self.personas))))
+        answers = await gather_all(self._answer(i, 0, question, []) for i in range(len(self.personas)))
         for turn in answers:
             await self._record(turn)
 
@@ -118,7 +126,7 @@ class StudyRun:
             return await self.llm.parse(PersonaScore, system=persona_system(self.personas[idx], self.spec),
                                         messages=[{"role": "user", "content": content}], effort="low")
 
-        scores = await asyncio.gather(*(poll(i) for i in range(len(self.personas))))
+        scores = await gather_all(poll(i) for i in range(len(self.personas)))
         for idx, score in enumerate(scores):
             await self._record(TurnRow(study_id=self.study_id, round=round_, persona_idx=idx, kind="score",
                                        text=score.quote, data_json=score.model_dump_json()))
@@ -131,3 +139,13 @@ def pick(indexes: list[int], n: int, limit: int = 5) -> list[int]:
     """Valid, de-duplicated panelist indexes in the moderator's order; everyone if none are valid."""
     chosen = list(dict.fromkeys(i for i in indexes if 0 <= i < n))[:limit]
     return chosen or list(range(n))
+
+
+async def gather_all(coros) -> list:
+    """Like asyncio.gather, but the first failure cancels the rest (no spending after a failure)."""
+    try:
+        async with asyncio.TaskGroup() as tg:
+            tasks = [tg.create_task(c) for c in coros]
+    except ExceptionGroup as group:
+        raise group.exceptions[0] from None
+    return [t.result() for t in tasks]
