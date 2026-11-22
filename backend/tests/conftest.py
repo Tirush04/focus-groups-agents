@@ -5,6 +5,7 @@ import pytest
 
 os.environ.setdefault("ANTHROPIC_API_KEY", "test-key")
 os.environ.setdefault("DB_URL", "sqlite://")  # in-memory
+os.environ["PROVIDER"] = "anthropic"  # tests use fakes; ignore a developer's exported PROVIDER
 
 from app.config import Settings
 

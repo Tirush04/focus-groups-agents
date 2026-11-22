@@ -93,13 +93,14 @@ def _gemini_step(message: dict) -> dict:
 
 
 class GeminiLLM:
-    """Same interface as LLM, on Google's Gemini API. Free tier, so cost is reported as $0."""
+    """Same interface as LLM, on Google's Gemini API. Assumes the free tier: cost is reported as $0 and
+    the per-study budget cap does not apply (on a paid Gemini key, set a spend limit in Google AI Studio)."""
 
     cost_usd = 0.0
 
-    def __init__(self, client, model: str, max_concurrency: int = 3):
+    def __init__(self, client, model: str, slots: asyncio.Semaphore | None = None):
         self.client, self.model = client, model
-        self._slots = asyncio.Semaphore(max_concurrency)  # stay under free-tier rate limits
+        self._slots = slots or asyncio.Semaphore(3)  # share one across instances: free-tier rate limits
 
     def _kwargs(self, system: str, messages: list, effort: str) -> dict:
         return {
@@ -113,12 +114,17 @@ class GeminiLLM:
         if status != "completed":
             raise LLMError(f"Gemini did not finish (status: {status}).")
 
+    async def _create(self, **kwargs):
+        try:
+            return await self.client.aio.interactions.create(**kwargs)
+        except Exception as e:  # SDK/HTTP errors -> LLMError; name the status, never echo the request
+            code = getattr(e, "status_code", None) or getattr(e, "code", None)
+            raise LLMError(f"Gemini request failed ({type(e).__name__}{f', HTTP {code}' if code else ''}).") from e
+
     async def parse(self, schema, *, system: str, messages: list, effort: str):
         async with self._slots:
-            result = await self.client.aio.interactions.create(
-                **self._kwargs(system, messages, effort),
-                response_format={"type": "text", "mime_type": "application/json",
-                                 "schema": schema.model_json_schema()})
+            result = await self._create(**self._kwargs(system, messages, effort), response_format={
+                "type": "text", "mime_type": "application/json", "schema": schema.model_json_schema()})
         self._check(result.status)
         try:
             return schema.model_validate_json(result.output_text or "")
@@ -129,13 +135,16 @@ class GeminiLLM:
                           on_delta: Callable[[str], Awaitable[None]] | None = None) -> str:
         parts, status = [], "incomplete"
         async with self._slots:
-            stream = await self.client.aio.interactions.create(**self._kwargs(system, messages, effort), stream=True)
+            stream = await self._create(**self._kwargs(system, messages, effort), stream=True)
             async for event in stream:
                 if event.event_type == "step.delta" and getattr(event.delta, "type", None) == "text":
                     parts.append(event.delta.text)
                     if on_delta:
                         await on_delta(event.delta.text)
-                elif event.event_type == "interaction.completed"                         and event.interaction.status != "requires_continuation":
+                elif event.event_type == "error":
+                    raise LLMError(f"Gemini error: {getattr(event.error, 'message', None) or 'unknown'}")
+                # Intermediate continuation hops end with requires_continuation; the SDK resumes them.
+                elif event.event_type == "interaction.completed" and                         event.interaction.status != "requires_continuation":
                     status = event.interaction.status
         self._check(status)
         return "".join(parts)

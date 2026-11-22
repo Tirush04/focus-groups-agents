@@ -111,3 +111,47 @@ def test_app_builds_a_gemini_llm_when_provider_is_gemini():
     app = create_app(Settings(provider="gemini", gemini_api_key="g-key", db_url="sqlite://"))
     llm = app.state.llm_factory(None)
     assert isinstance(llm, GeminiLLM) and llm.model == "gemini-4-hydrogen"
+
+
+async def test_error_event_surfaces_its_reason():
+    events = [ev("error", error=SimpleNamespace(message="Quota exceeded for model", code=429))]
+    llm, _ = make(events=events)
+    with pytest.raises(LLMError, match="Quota exceeded"):
+        await llm.stream_text(system="s", messages=[{"role": "user", "content": "q"}], effort="low")
+
+
+async def test_sdk_exceptions_become_llm_errors_without_echoing_the_request():
+    class RateLimited(Exception):
+        status_code = 429
+
+    class Failing(FakeInteractions):
+        async def create(self, **kwargs):
+            raise RateLimited("secret request body here")
+
+    llm = GeminiLLM(SimpleNamespace(aio=SimpleNamespace(interactions=Failing())), model="m")
+    for call in (llm.parse(Answer, system="s", messages=[{"role": "user", "content": "q"}], effort="low"),
+                 llm.stream_text(system="s", messages=[{"role": "user", "content": "q"}], effort="low")):
+        with pytest.raises(LLMError, match="429") as exc:
+            await call
+        assert "secret" not in str(exc.value)
+
+
+async def test_concurrency_limit_is_shared_across_instances():
+    import asyncio
+    in_flight = peak = 0
+
+    class Slow(FakeInteractions):
+        async def create(self, **kwargs):
+            nonlocal in_flight, peak
+            in_flight += 1
+            peak = max(peak, in_flight)
+            await asyncio.sleep(0.01)
+            in_flight -= 1
+            return done('{"value": 1}')
+
+    client = SimpleNamespace(aio=SimpleNamespace(interactions=Slow()))
+    slots = asyncio.Semaphore(2)
+    llms = [GeminiLLM(client, model="m", slots=slots) for _ in range(3)]  # e.g. two studies + a chat
+    await asyncio.gather(*(llm.parse(Answer, system="s", messages=[{"role": "user", "content": "q"}],
+                                     effort="low") for llm in llms for _ in range(3)))
+    assert peak == 2

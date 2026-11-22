@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 
@@ -32,7 +33,8 @@ def make_llm_factory(settings: Settings):
             # The free tier rate-limits bursts; back off and retry instead of failing the study.
             http_options=types.HttpOptions(retry_options=types.HttpRetryOptions(
                 attempts=6, initial_delay=2.0, max_delay=60.0, http_status_codes=[429, 500, 503])))
-        return lambda meter: GeminiLLM(client, settings.model)
+        slots = asyncio.Semaphore(3)  # one limit for the whole server, not per study
+        return lambda meter: GeminiLLM(client, settings.model, slots)
 
     client = AsyncAnthropic(api_key=settings.anthropic_api_key.get_secret_value())
     return lambda meter: LLM(client, settings.model, meter)
