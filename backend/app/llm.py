@@ -1,5 +1,8 @@
-"""The only module that talks to the Claude API: structured output, streaming, cost metering."""
+"""The only module that talks to model APIs (Claude or Gemini): structured output, streaming, cost."""
+import asyncio
 from collections.abc import Awaitable, Callable
+
+from pydantic import ValidationError
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 MAX_TOKENS = 16000
@@ -78,3 +81,61 @@ class LLM:
             message = await stream.get_final_message()
         self._check(message)
         return "".join(b.text for b in message.content if b.type == "text")
+
+
+def _gemini_step(message: dict) -> dict:
+    """Anthropic-style message -> Gemini Interactions step (cache_control hints are dropped)."""
+    content = message["content"]
+    blocks = [{"type": "text", "text": content}] if isinstance(content, str) else content
+    parts = [{"type": "document", "mime_type": b["source"]["media_type"], "data": b["source"]["data"]}
+             if b["type"] == "document" else {"type": "text", "text": b["text"]} for b in blocks]
+    return {"type": "user_input" if message["role"] == "user" else "model_output", "content": parts}
+
+
+class GeminiLLM:
+    """Same interface as LLM, on Google's Gemini API. Free tier, so cost is reported as $0."""
+
+    cost_usd = 0.0
+
+    def __init__(self, client, model: str, max_concurrency: int = 3):
+        self.client, self.model = client, model
+        self._slots = asyncio.Semaphore(max_concurrency)  # stay under free-tier rate limits
+
+    def _kwargs(self, system: str, messages: list, effort: str) -> dict:
+        return {
+            "model": self.model, "system_instruction": system, "input": [_gemini_step(m) for m in messages],
+            "generation_config": {"thinking_level": effort, "max_output_tokens": MAX_TOKENS},
+            "store": False,  # stateless: don't keep conversations on Google's servers
+        }
+
+    @staticmethod
+    def _check(status: str) -> None:
+        if status != "completed":
+            raise LLMError(f"Gemini did not finish (status: {status}).")
+
+    async def parse(self, schema, *, system: str, messages: list, effort: str):
+        async with self._slots:
+            result = await self.client.aio.interactions.create(
+                **self._kwargs(system, messages, effort),
+                response_format={"type": "text", "mime_type": "application/json",
+                                 "schema": schema.model_json_schema()})
+        self._check(result.status)
+        try:
+            return schema.model_validate_json(result.output_text or "")
+        except ValidationError as e:
+            raise LLMError(f"Gemini returned invalid structured output: {e.error_count()} error(s).") from e
+
+    async def stream_text(self, *, system: str, messages: list, effort: str,
+                          on_delta: Callable[[str], Awaitable[None]] | None = None) -> str:
+        parts, status = [], "incomplete"
+        async with self._slots:
+            stream = await self.client.aio.interactions.create(**self._kwargs(system, messages, effort), stream=True)
+            async for event in stream:
+                if event.event_type == "step.delta" and getattr(event.delta, "type", None) == "text":
+                    parts.append(event.delta.text)
+                    if on_delta:
+                        await on_delta(event.delta.text)
+                elif event.event_type == "interaction.completed"                         and event.interaction.status != "requires_continuation":
+                    status = event.interaction.status
+        self._check(status)
+        return "".join(parts)

@@ -10,6 +10,7 @@ dependencies = [
   "sqlmodel>=0.0.22",
   "sse-starlette>=2.1",
   "python-multipart>=0.0.20",
+  "google-genai>=3.6",
 ]
 
 [project.optional-dependencies]

@@ -11,7 +11,7 @@ createRoot(document.getElementById('root')!).render(
       <header className="border-b border-stone-200 bg-white">
         <div className="mx-auto max-w-5xl px-6 py-4">
           <Link to="/" className="text-lg font-semibold">Focus Groups Agents</Link>
-          <span className="ml-3 text-sm text-stone-500">synthetic focus groups with Claude</span>
+          <span className="ml-3 text-sm text-stone-500">synthetic focus groups with AI personas</span>
         </div>
       </header>
       <main className="mx-auto max-w-5xl px-6 py-8">

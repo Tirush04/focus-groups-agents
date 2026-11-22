@@ -6,6 +6,10 @@ import pytest
 os.environ.setdefault("ANTHROPIC_API_KEY", "test-key")
 os.environ.setdefault("DB_URL", "sqlite://")  # in-memory
 
+from app.config import Settings
+
+Settings.model_config["env_file"] = None  # tests must not read the developer's backend/.env
+
 
 def usage(inp=100, out=50, cache_read=0, cache_write=0):
     return SimpleNamespace(

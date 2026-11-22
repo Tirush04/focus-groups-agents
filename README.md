@@ -1,7 +1,7 @@
 # Focus Groups Agents
 
 **Run a focus group in five minutes.** Describe a product, ad or idea (optionally attach a PDF), and a panel of
-AI personas built with Claude discusses it in a moderated, multi-round session that you watch live. You then get
+AI personas (Claude, or Google Gemini's free tier) discusses it in a moderated, multi-round session that you watch live. You then get
 a research readout and can interview any panelist one-on-one.
 
 > Panelists are synthetic. Use the results to stress-test ideas and sharpen hypotheses before talking to real
@@ -37,14 +37,15 @@ reimplementation on the Claude API.
 
 ## Quick start (local)
 
-Requirements: Python 3.12+, Node 20+, and an [Anthropic API key](https://console.anthropic.com/).
+Requirements: Python 3.12+, Node 20+, and **either** a free [Gemini API key](https://aistudio.google.com/api-keys)
+(no cost, the default in `.env.example`) **or** an [Anthropic API key](https://console.anthropic.com/) (paid, best persona quality).
 
 ```bash
 # backend
 cd backend
 python -m venv .venv
 .venv/Scripts/pip install -e ".[dev]"      # macOS/Linux: .venv/bin/pip
-cp .env.example .env                        # then put your key in ANTHROPIC_API_KEY
+cp .env.example .env                        # then set GEMINI_API_KEY (or PROVIDER=anthropic + ANTHROPIC_API_KEY)
 .venv/Scripts/uvicorn app.main:create_app --factory --reload --port 8000
 
 # frontend (second terminal)
@@ -66,14 +67,17 @@ nginx serves the UI and proxies `/api` with buffering off, so the live stream wo
 
 | Variable | Default | Notes |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | *required* | The app refuses to start without it |
-| `MODEL` | `claude-opus-5-5` | `claude-sonnet-5-5` or `claude-haiku-5-5` give cheaper panels |
+| `PROVIDER` | `anthropic` | `gemini` (free tier) or `anthropic` (Claude) |
+| `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` | — | The key for the chosen provider. The app refuses to start without it |
+| `MODEL` | per provider | `gemini-4-hydrogen` / `claude-opus-5-5`. Cheaper Claude: `claude-sonnet-5-5`, `claude-haiku-5-5` |
 | `BUDGET_USD` | `3.0` | Per-study spend cap, shared by the study and its interviews. When it's hit the study stops cleanly and is marked failed |
 | `APP_TOKEN` | unset | When set (16+ characters, e.g. `openssl rand -hex 32`), every `/api` route except `/api/health` requires `Authorization: Bearer <token>` |
 | `DB_URL` | `backend/focus.db` (SQLite) | |
 | `CORS_ORIGINS` | `["http://localhost:5173"]` | Only needed when the UI is served from another origin |
 
-**Cost:** a typical study (8–10 personas, 3 rounds) costs about $0.70–1.20 on Opus 5.5. The live room shows spend as it
+**Cost:** $0 on Gemini's free tier (rate-limited: the app runs at most 3 calls at once and retries when throttled, so a
+study takes a few minutes). On Claude, a typical study (8–10 personas, 3 rounds) costs about $0.70–1.20 on Opus 5.5,
+or a few cents on Haiku 5.5. The live room shows spend as it
 accrues. Every call uses prompt caching: the transcript is sent as one block per turn, so each panelist's growing
 context stays a cached prefix.
 
@@ -85,6 +89,8 @@ context stays a cached prefix.
   studies against your local server. Docker publishes the UI on `127.0.0.1` only.
 - **Exposing it on a server:** set `APP_TOKEN`, and put a TLS-terminating proxy (e.g. Caddy) in front of port 8080,
   because the token must not travel over plain HTTP. nginx already rate-limits `/api` and sends CSP and nosniff headers.
+- **Gemini free tier:** Google may use free-tier prompts to improve its products, so don't put confidential briefs
+  through it. Requests are sent with `store=false`, so conversations aren't kept server-side for reuse.
 - **Untrusted inputs:** briefs and PDFs can contain prompt injections. The model has no tools or secrets, so the worst
   case is a skewed report. The UI renders model Markdown without raw HTML or remote images.
 

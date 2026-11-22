@@ -9,7 +9,7 @@ from sqlmodel import Session, select
 
 from app.config import Settings, get_settings
 from app.db import Study, make_engine
-from app.llm import LLM
+from app.llm import LLM, GeminiLLM
 from app.routes import router
 
 
@@ -19,6 +19,23 @@ class JsonFormatter(logging.Formatter):
         if record.exc_info:
             entry["exc"] = self.formatException(record.exc_info)
         return json.dumps(entry)
+
+
+def make_llm_factory(settings: Settings):
+    """One shared API client; a fresh LLM (with its own budget meter) per study or interview."""
+    if settings.provider == "gemini":
+        from google import genai
+        from google.genai import types
+
+        client = genai.Client(
+            api_key=settings.gemini_api_key.get_secret_value(),
+            # The free tier rate-limits bursts; back off and retry instead of failing the study.
+            http_options=types.HttpOptions(retry_options=types.HttpRetryOptions(
+                attempts=6, initial_delay=2.0, max_delay=60.0, http_status_codes=[429, 500, 503])))
+        return lambda meter: GeminiLLM(client, settings.model)
+
+    client = AsyncAnthropic(api_key=settings.anthropic_api_key.get_secret_value())
+    return lambda meter: LLM(client, settings.model, meter)
 
 
 def create_app(settings: Settings | None = None, llm_factory=None) -> FastAPI:
@@ -35,9 +52,7 @@ def create_app(settings: Settings | None = None, llm_factory=None) -> FastAPI:
         s.commit()
 
     if llm_factory is None:
-        client = AsyncAnthropic(api_key=settings.anthropic_api_key.get_secret_value())
-        def llm_factory(meter):
-            return LLM(client, settings.model, meter)
+        llm_factory = make_llm_factory(settings)
 
     app = FastAPI(title="Focus Groups Agents", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings, app.state.engine, app.state.llm_factory = settings, engine, llm_factory
@@ -48,7 +63,7 @@ def create_app(settings: Settings | None = None, llm_factory=None) -> FastAPI:
 
     @app.get("/api/health")
     def health():
-        return {"status": "ok", "model": settings.model}
+        return {"status": "ok", "provider": settings.provider, "model": settings.model}
 
     @app.exception_handler(Exception)
     async def unhandled(request: Request, exc: Exception):
