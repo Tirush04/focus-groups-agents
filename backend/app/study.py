@@ -1,0 +1,29 @@
+"""Brief analysis and panel recruitment."""
+import base64
+
+from app import prompts
+from app.llm import LLMError
+from app.schemas import Persona, PersonaPanel, StudySpec
+
+
+async def analyze_brief(llm, brief: str, pdf: bytes | None) -> StudySpec:
+    content = []
+    if pdf:
+        content.append({"type": "document", "source": {
+            "type": "base64", "media_type": "application/pdf", "data": base64.b64encode(pdf).decode()}})
+    content.append({"type": "text", "text": f"Client brief:\n{brief}"})
+    return await llm.parse(StudySpec, system=prompts.ANALYST,
+                           messages=[{"role": "user", "content": content}], effort="medium")
+
+
+async def generate_personas(llm, spec: StudySpec, n: int) -> list[Persona]:
+    request = (
+        f"Recruit exactly {n} panelists for this study.\n{spec.model_dump_json(indent=2)}\n\n"
+        f"Spread them across the segments ({', '.join(spec.segments)}). Stance mix: roughly a third "
+        "each of supporter, neutral and skeptic — at least one skeptic."
+    )
+    panel = await llm.parse(PersonaPanel, system=prompts.RECRUITER,
+                            messages=[{"role": "user", "content": request}], effort="medium")
+    if len(panel.personas) < n:
+        raise LLMError(f"Recruiter returned {len(panel.personas)} personas, expected {n}.")
+    return panel.personas[:n]
