@@ -34,7 +34,7 @@ class FakeInteractions:
 def make(result=None, events=()):
     interactions = FakeInteractions(result, events)
     client = SimpleNamespace(aio=SimpleNamespace(interactions=interactions))
-    return GeminiLLM(client, model="gemini-4-hydrogen"), interactions
+    return GeminiLLM(client, model="gemini-3.6-flash"), interactions
 
 
 def done(text, status="completed"):
@@ -48,7 +48,7 @@ async def test_parse_sends_schema_steps_and_effort_and_validates():
     out = await llm.parse(Answer, system="sys", messages=messages, effort="medium")
     assert out == Answer(value=7)
     kw = it.kwargs
-    assert kw["model"] == "gemini-4-hydrogen" and kw["system_instruction"] == "sys"
+    assert kw["model"] == "gemini-3.6-flash" and kw["system_instruction"] == "sys"
     assert kw["generation_config"]["thinking_level"] == "medium"
     assert kw["store"] is False  # don't keep conversations on Google's servers
     assert kw["response_format"]["mime_type"] == "application/json"
@@ -100,7 +100,7 @@ async def test_stream_text_raises_when_generation_fails():
 
 def test_settings_pick_provider_default_model_and_require_its_key():
     s = Settings(provider="gemini", gemini_api_key="g-key", anthropic_api_key=None)
-    assert s.model == "gemini-4-hydrogen"
+    assert s.model == "gemini-3.6-flash"
     assert Settings(anthropic_api_key="k").model == "claude-opus-5-5"
     with pytest.raises(ValueError, match="GEMINI_API_KEY"):
         Settings(provider="gemini", gemini_api_key=None)
@@ -110,7 +110,7 @@ def test_app_builds_a_gemini_llm_when_provider_is_gemini():
     from app.main import create_app
     app = create_app(Settings(provider="gemini", gemini_api_key="g-key", db_url="sqlite://"))
     llm = app.state.llm_factory(None)
-    assert isinstance(llm, GeminiLLM) and llm.model == "gemini-4-hydrogen"
+    assert isinstance(llm, GeminiLLM) and llm.model == "gemini-3.6-flash"
 
 
 async def test_error_event_surfaces_its_reason():
@@ -155,3 +155,54 @@ async def test_concurrency_limit_is_shared_across_instances():
     await asyncio.gather(*(llm.parse(Answer, system="s", messages=[{"role": "user", "content": "q"}],
                                      effort="low") for llm in llms for _ in range(3)))
     assert peak == 2
+
+
+class StallsThenWorks(FakeInteractions):
+    """First `stalls` calls hang forever (a stuck free-tier request); later calls behave normally."""
+
+    def __init__(self, stalls, **kw):
+        super().__init__(**kw)
+        self.stalls, self.calls = stalls, 0
+
+    async def create(self, **kwargs):
+        import asyncio
+        self.calls += 1
+        if self.calls <= self.stalls:
+            await asyncio.Event().wait()
+        return await super().create(**kwargs)
+
+
+def stalling(stalls, **kw):
+    it = StallsThenWorks(stalls, **kw)
+    return GeminiLLM(SimpleNamespace(aio=SimpleNamespace(interactions=it)), model="m", timeout_s=0.05), it
+
+
+async def test_a_stalled_call_is_abandoned_and_resent():
+    llm, it = stalling(1, result=done('{"value": 3}'))
+    assert await llm.parse(Answer, system="s", messages=[{"role": "user", "content": "q"}], effort="low") == Answer(value=3)
+    events = [ev("step.delta", delta=SimpleNamespace(type="text", text="ok")),
+              ev("interaction.completed", interaction=SimpleNamespace(status="completed"))]
+    llm, it = stalling(2, events=events)
+    assert await llm.stream_text(system="s", messages=[{"role": "user", "content": "q"}], effort="low") == "ok"
+    assert it.calls == 3
+
+
+async def test_a_call_that_keeps_stalling_fails_cleanly():
+    llm, _ = stalling(99, result=done('{"value": 3}'))
+    with pytest.raises(LLMError, match="timed out"):
+        await llm.parse(Answer, system="s", messages=[{"role": "user", "content": "q"}], effort="low")
+
+
+async def test_a_stream_that_stalls_after_text_is_not_resent():
+    import asyncio
+
+    class StallsMidStream(FakeInteractions):
+        async def create(self, **kwargs):
+            async def stream():
+                yield ev("step.delta", delta=SimpleNamespace(type="text", text="partial"))
+                await asyncio.Event().wait()
+            return stream()
+
+    llm = GeminiLLM(SimpleNamespace(aio=SimpleNamespace(interactions=StallsMidStream())), model="m", timeout_s=0.05)
+    with pytest.raises(LLMError, match="timed out"):
+        await llm.stream_text(system="s", messages=[{"role": "user", "content": "q"}], effort="low")

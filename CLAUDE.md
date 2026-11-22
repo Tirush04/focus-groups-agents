@@ -76,7 +76,7 @@ Inspired by MiroFish (666ghj/MiroFish, AGPL-3.0) — **ideas only; never copy it
 - **Stack:** `backend/` FastAPI + `anthropic` (AsyncAnthropic) + SQLModel/SQLite + SSE · `frontend/` Vite + React + TS + Tailwind.
 - **Providers:** `PROVIDER=anthropic|gemini`. `app/llm.py` has `LLM` (Claude) and `GeminiLLM` (Gemini free tier, via
   google-genai's Interactions API) with the same `parse`/`stream_text` interface — keep them interchangeable.
-- **Model:** one `MODEL` setting (default `claude-opus-5-5`; `gemini-4-hydrogen` for Gemini). Effort per call site: persona `low`, moderator `medium`, report `high`.
+- **Model:** one `MODEL` setting (default `claude-opus-5-5`; `gemini-3.6-flash` for Gemini). Effort per call site: persona `low`, moderator `medium`, report `high`.
   Never send `thinking` (always on), assistant prefill, or forced `tool_choice` — all 400 on Opus 5.5.
 - **Structured output** via `client.messages.parse(output_format=...)`; streaming via `client.messages.stream()`.
 - **Always check `stop_reason`** before reading content. Every LLM call goes through `app/llm.py` (cost tracking + budget cap).

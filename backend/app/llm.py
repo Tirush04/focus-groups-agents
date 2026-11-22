@@ -97,9 +97,10 @@ class GeminiLLM:
     the per-study budget cap does not apply (on a paid Gemini key, set a spend limit in Google AI Studio)."""
 
     cost_usd = 0.0
+    ATTEMPTS = 3
 
-    def __init__(self, client, model: str, slots: asyncio.Semaphore | None = None):
-        self.client, self.model = client, model
+    def __init__(self, client, model: str, slots: asyncio.Semaphore | None = None, timeout_s: float = 90):
+        self.client, self.model, self.timeout_s = client, model, timeout_s
         self._slots = slots or asyncio.Semaphore(3)  # share one across instances: free-tier rate limits
 
     def _kwargs(self, system: str, messages: list, effort: str) -> dict:
@@ -121,10 +122,24 @@ class GeminiLLM:
             code = getattr(e, "status_code", None) or getattr(e, "code", None)
             raise LLMError(f"Gemini request failed ({type(e).__name__}{f', HTTP {code}' if code else ''}).") from e
 
+    async def _attempts(self, call):
+        """Free-tier requests sometimes stall with no reply. Give each attempt a deadline and re-send a
+        stalled call, unless it already streamed text to the user (`call.streamed`): then fail instead."""
+        for _ in range(self.ATTEMPTS):
+            try:
+                async with self._slots, asyncio.timeout(self.timeout_s):
+                    return await call()
+            except TimeoutError:
+                if getattr(call, "streamed", False):
+                    break
+        raise LLMError(f"Gemini timed out ({self.timeout_s:.0f}s per attempt).")
+
     async def parse(self, schema, *, system: str, messages: list, effort: str):
-        async with self._slots:
-            result = await self._create(**self._kwargs(system, messages, effort), response_format={
+        async def call():
+            return await self._create(**self._kwargs(system, messages, effort), response_format={
                 "type": "text", "mime_type": "application/json", "schema": schema.model_json_schema()})
+
+        result = await self._attempts(call)
         self._check(result.status)
         try:
             return schema.model_validate_json(result.output_text or "")
@@ -133,18 +148,23 @@ class GeminiLLM:
 
     async def stream_text(self, *, system: str, messages: list, effort: str,
                           on_delta: Callable[[str], Awaitable[None]] | None = None) -> str:
-        parts, status = [], "incomplete"
-        async with self._slots:
+        async def call():
+            parts, status = [], "incomplete"
             stream = await self._create(**self._kwargs(system, messages, effort), stream=True)
             async for event in stream:
                 if event.event_type == "step.delta" and getattr(event.delta, "type", None) == "text":
+                    call.streamed = True  # text already reached the user: a stall now can't be re-sent
                     parts.append(event.delta.text)
                     if on_delta:
                         await on_delta(event.delta.text)
                 elif event.event_type == "error":
                     raise LLMError(f"Gemini error: {getattr(event.error, 'message', None) or 'unknown'}")
                 # Intermediate continuation hops end with requires_continuation; the SDK resumes them.
-                elif event.event_type == "interaction.completed" and                         event.interaction.status != "requires_continuation":
+                elif (event.event_type == "interaction.completed"
+                      and event.interaction.status != "requires_continuation"):
                     status = event.interaction.status
-        self._check(status)
-        return "".join(parts)
+            self._check(status)
+            return "".join(parts)
+
+        call.streamed = False
+        return await self._attempts(call)
