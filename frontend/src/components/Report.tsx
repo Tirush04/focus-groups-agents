@@ -19,14 +19,15 @@ const Scores = memo(function Scores({ personas, scores }: { personas: Persona[];
         <h3 className="mb-2 text-sm font-medium text-stone-600">Mean purchase intent by segment (1–5)</h3>
         <ResponsiveContainer width="100%" height={200}>
           <BarChart data={bySegment}>
-            <XAxis dataKey="segment" tick={{ fontSize: 12 }} />
+            <XAxis dataKey="segment" tick={{ fontSize: 12 }} interval={0}
+              tickFormatter={(s: string) => (s.length > 18 ? `${s.slice(0, 17)}…` : s)} />
             <YAxis domain={[0, 5]} ticks={[1, 2, 3, 4, 5]} width={24} />
             <Tooltip />
             <Bar dataKey="intent" fill="#57534e" radius={[4, 4, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <table className="text-sm">
+      <table className="text-sm [&_td]:pr-4 [&_th]:pr-4">
         <thead><tr className="text-left text-stone-500"><th>Panelist</th><th>Intent</th><th>Would pay</th></tr></thead>
         <tbody>
           {scores.map(sc => (

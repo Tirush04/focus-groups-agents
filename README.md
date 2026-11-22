@@ -7,6 +7,10 @@ a research readout and can interview any panelist one-on-one.
 > Panelists are synthetic. Use the results to stress-test ideas and sharpen hypotheses before talking to real
 > customers, not to replace them.
 
+**See a real run:** [examples/mealmate-study.md](examples/mealmate-study.md): 8 personas debating an AI meal-planner
+for grad students, with the exit poll, a 1:1 interview with the strongest skeptic, and the generated report. It ran in
+about a minute at $0 on Gemini's free tier.
+
 ## How it works
 
 ```mermaid
@@ -76,7 +80,7 @@ nginx serves the UI and proxies `/api` with buffering off, so the live stream wo
 | `CORS_ORIGINS` | `["http://localhost:5173"]` | Only needed when the UI is served from another origin |
 
 **Cost:** $0 on Gemini's free tier (rate-limited: the app runs at most 3 calls at once and retries when throttled, so a
-study takes a few minutes). On Claude, a typical study (8–10 personas, 3 rounds) costs about $0.70–1.20 on Opus 5.5,
+study takes about a minute on the default `gemini-3.5-flash-lite`; a call that stalls is re-sent, and fails the study cleanly after 3 attempts). On Claude, a typical study (8–10 personas, 3 rounds) costs about $0.70–1.20 on Opus 5.5,
 or a few cents on Haiku 5.5. The live room shows spend as it
 accrues. Every call uses prompt caching: the transcript is sent as one block per turn, so each panelist's growing
 context stays a cached prefix.
