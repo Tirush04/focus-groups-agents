@@ -2,6 +2,7 @@
 import base64
 
 from app import prompts
+from app.db import TurnRow
 from app.llm import LLMError
 from app.schemas import Persona, PersonaPanel, StudySpec
 
@@ -27,3 +28,14 @@ async def generate_personas(llm, spec: StudySpec, n: int) -> list[Persona]:
     if len(panel.personas) < n:
         raise LLMError(f"Recruiter returned {len(panel.personas)} personas, expected {n}.")
     return panel.personas[:n]
+
+
+def persona_system(p: Persona, spec: StudySpec) -> str:
+    return prompts.PERSONA.format(**p.model_dump(), product_name=spec.product_name, summary=spec.summary)
+
+
+def transcript_blocks(turns: list[TurnRow], personas: list[Persona]) -> list[dict]:
+    """One text block per turn, so the growing transcript stays a cacheable prefix."""
+    def speaker(t):
+        return "Moderator" if t.persona_idx is None else personas[t.persona_idx].name
+    return [{"type": "text", "text": f"[Round {t.round}] {speaker(t)}: {t.text}"} for t in turns]
