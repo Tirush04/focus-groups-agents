@@ -34,7 +34,7 @@ class FakeInteractions:
 def make(result=None, events=()):
     interactions = FakeInteractions(result, events)
     client = SimpleNamespace(aio=SimpleNamespace(interactions=interactions))
-    return GeminiLLM(client, model="gemini-3.6-flash"), interactions
+    return GeminiLLM(client, model="gemini-3.5-flash-lite"), interactions
 
 
 def done(text, status="completed"):
@@ -48,7 +48,7 @@ async def test_parse_sends_schema_steps_and_effort_and_validates():
     out = await llm.parse(Answer, system="sys", messages=messages, effort="medium")
     assert out == Answer(value=7)
     kw = it.kwargs
-    assert kw["model"] == "gemini-3.6-flash" and kw["system_instruction"] == "sys"
+    assert kw["model"] == "gemini-3.5-flash-lite" and kw["system_instruction"] == "sys"
     assert kw["generation_config"]["thinking_level"] == "medium"
     assert kw["store"] is False  # don't keep conversations on Google's servers
     assert kw["response_format"]["mime_type"] == "application/json"
@@ -100,7 +100,7 @@ async def test_stream_text_raises_when_generation_fails():
 
 def test_settings_pick_provider_default_model_and_require_its_key():
     s = Settings(provider="gemini", gemini_api_key="g-key", anthropic_api_key=None)
-    assert s.model == "gemini-3.6-flash"
+    assert s.model == "gemini-3.5-flash-lite"
     assert Settings(anthropic_api_key="k").model == "claude-opus-5-5"
     with pytest.raises(ValueError, match="GEMINI_API_KEY"):
         Settings(provider="gemini", gemini_api_key=None)
@@ -110,7 +110,7 @@ def test_app_builds_a_gemini_llm_when_provider_is_gemini():
     from app.main import create_app
     app = create_app(Settings(provider="gemini", gemini_api_key="g-key", db_url="sqlite://"))
     llm = app.state.llm_factory(None)
-    assert isinstance(llm, GeminiLLM) and llm.model == "gemini-3.6-flash"
+    assert isinstance(llm, GeminiLLM) and llm.model == "gemini-3.5-flash-lite"
 
 
 async def test_error_event_surfaces_its_reason():

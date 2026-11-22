@@ -69,7 +69,7 @@ nginx serves the UI and proxies `/api` with buffering off, so the live stream wo
 |---|---|---|
 | `PROVIDER` | `anthropic` | `gemini` (free tier) or `anthropic` (Claude) |
 | `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` | — | The key for the chosen provider. The app refuses to start without it |
-| `MODEL` | per provider | `gemini-3.6-flash` / `claude-opus-5-5`. Cheaper Claude: `claude-sonnet-5-5`, `claude-haiku-5-5` |
+| `MODEL` | per provider | `gemini-3.5-flash-lite` / `claude-opus-5-5`. Gemini's larger free models (e.g. `gemini-3.6-flash`) write richer personas but often stall on the free tier. Cheaper Claude: `claude-sonnet-5-5`, `claude-haiku-5-5` |
 | `BUDGET_USD` | `3.0` | Claude only: per-study spend cap, shared by the study and its interviews. When it's hit the study stops cleanly and is marked failed. Gemini assumes the free tier and isn't metered; on a paid Gemini key, set a spend limit in Google AI Studio |
 | `APP_TOKEN` | unset | When set (16+ characters, e.g. `openssl rand -hex 32`), every `/api` route except `/api/health` requires `Authorization: Bearer <token>` |
 | `DB_URL` | `backend/focus.db` (SQLite) | |
