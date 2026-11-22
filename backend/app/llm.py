@@ -45,11 +45,13 @@ class LLM:
         return self.meter.cost_usd
 
     def _kwargs(self, system: str, messages: list, effort: str) -> dict:
-        return {
+        kwargs = {
             "model": self.model, "max_tokens": MAX_TOKENS, "system": system, "messages": messages,
             "output_config": {"effort": effort},
-            "betas": [FALLBACK_BETA], "fallbacks": "default",
         }
+        if not self.model.startswith("claude-haiku"):  # Haiku has no server-side fallback
+            kwargs |= {"betas": [FALLBACK_BETA], "fallbacks": "default"}
+        return kwargs
 
     def _check(self, message) -> None:
         self.meter.add(getattr(message, "model", None) or self.model, message.usage)  # fallback may differ

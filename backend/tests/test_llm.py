@@ -104,3 +104,11 @@ async def test_stream_text_forwards_deltas_and_returns_full_text():
     text = await llm.stream_text(system="s", messages=[{"role": "user", "content": "q"}],
                                  effort="low", on_delta=on_delta)
     assert text == "Hello" and seen == ["Hel", "lo"]
+
+
+async def test_haiku_requests_omit_server_side_fallbacks():
+    messages = FakeMessages(msg(parsed=Answer(value=1)))
+    client = SimpleNamespace(beta=SimpleNamespace(messages=messages))
+    llm = LLM(client, model="claude-haiku-5-5", meter=Meter(budget_usd=3))
+    await llm.parse(Answer, system="s", messages=[{"role": "user", "content": "q"}], effort="low")
+    assert "fallbacks" not in messages.kwargs and "betas" not in messages.kwargs
