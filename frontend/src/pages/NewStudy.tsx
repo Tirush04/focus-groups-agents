@@ -7,8 +7,9 @@ export default function NewStudy() {
   const [studies, setStudies] = useState<StudySummary[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [listError, setListError] = useState('')
 
-  useEffect(() => { listStudies().then(setStudies).catch(e => setError(e.message)) }, [])
+  useEffect(() => { listStudies().then(setStudies).catch(e => setListError(`Couldn't load past studies: ${e.message}`)) }, [])
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -59,7 +60,7 @@ export default function NewStudy() {
               </Link>
             </li>
           ))}
-          {!studies.length && <li className="text-sm text-stone-500">None yet.</li>}
+          {!studies.length && <li className="text-sm text-stone-500">{listError || 'None yet.'}</li>}
         </ul>
       </aside>
     </div>

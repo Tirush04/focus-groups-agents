@@ -1,0 +1,109 @@
+# Focus Groups Agents
+
+**Run a focus group in five minutes.** Describe a product, ad or idea (optionally attach a PDF), and a panel of
+AI personas built with Claude discusses it in a moderated, multi-round session that you watch live. You then get
+a research readout and can interview any panelist one-on-one.
+
+> Panelists are synthetic. Use the results to stress-test ideas and sharpen hypotheses before talking to real
+> customers, not to replace them.
+
+## How it works
+
+```mermaid
+flowchart LR
+  B[Brief + optional PDF] --> A[Brief analyst<br/>→ study spec]
+  A --> R[Recruiter<br/>→ N diverse personas]
+  R --> F[Round 0<br/>independent first impressions]
+  F --> M{Moderator<br/>picks question + panelists}
+  M --> P[Panelists answer,<br/>seeing the transcript]
+  P -->|next round| M
+  P --> X[Exit poll<br/>intent · WTP · objection]
+  X --> W[Report writer<br/>Markdown readout]
+  W --> I[1:1 persona interviews]
+```
+
+| Stage | What it does | Effort |
+|---|---|---|
+| Brief analyst | Turns the brief into product, audience, research questions and segments (structured output) | medium |
+| Recruiter | Builds a mixed panel with an enforced stance mix (supporter / neutral / skeptic) | medium |
+| Panelists | Stay in character, push back, and reference each other by name. First impressions run in parallel and blind to each other, so no one anchors the group | low |
+| Moderator | Chooses each next question and who answers, probing disagreements and quiet panelists | medium |
+| Exit poll | Each persona privately scores purchase intent (1–5), willingness to pay, top driver and top objection | low |
+| Report | Readout with themes, segment differences, objections and recommendations, with verbatim quotes. Stats are computed in code, not by the model | high |
+
+The workflow idea (seed → personas → simulation → report → talk to agents) is inspired by
+[MiroFish](https://github.com/666ghj/MiroFish). None of its code is used; this is a small, focus-group-specific
+reimplementation on the Claude API.
+
+## Quick start (local)
+
+Requirements: Python 3.12+, Node 20+, and an [Anthropic API key](https://console.anthropic.com/).
+
+```bash
+# backend
+cd backend
+python -m venv .venv
+.venv/Scripts/pip install -e ".[dev]"      # macOS/Linux: .venv/bin/pip
+cp .env.example .env                        # then put your key in ANTHROPIC_API_KEY
+.venv/Scripts/uvicorn app.main:create_app --factory --reload --port 8000
+
+# frontend (second terminal)
+cd frontend
+npm install
+npm run dev                                 # http://localhost:5173 (proxies /api to :8000)
+```
+
+## Docker
+
+```bash
+cp backend/.env.example backend/.env        # add your key; set APP_TOKEN if this host is reachable by others
+docker compose up --build                   # http://localhost:8080
+```
+
+nginx serves the UI and proxies `/api` with buffering off, so the live stream works. SQLite lives in the `data` volume.
+
+## Configuration (`backend/.env`)
+
+| Variable | Default | Notes |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | *required* | The app refuses to start without it |
+| `MODEL` | `claude-opus-5-5` | `claude-sonnet-5-5` or `claude-haiku-5-5` give cheaper panels |
+| `BUDGET_USD` | `3.0` | Per-study spend cap. The study stops cleanly and is marked failed when it's hit |
+| `APP_TOKEN` | unset | When set, every `/api` route except `/api/health` requires `Authorization: Bearer <token>` |
+| `DB_URL` | `backend/focus.db` (SQLite) | |
+| `CORS_ORIGINS` | `["http://localhost:5173"]` | Only needed when the UI is served from another origin |
+
+**Cost:** a typical study (8–10 personas, 3 rounds) costs about $0.70–1.20 on Opus 5.5. The live room shows spend as it
+accrues. Every call uses prompt caching: the transcript is sent as one block per turn, so each panelist's growing
+context stays a cached prefix.
+
+## Development
+
+```bash
+cd backend  && .venv/Scripts/python -m pytest -q && .venv/Scripts/python -m ruff check .
+cd frontend && npm test && npm run build && npx playwright test
+```
+
+Tests never call the real API: the backend uses a fake LLM, and the Playwright e2e test mocks `/api`. CI
+(`.github/workflows/ci.yml`) runs all of it and builds both Docker images.
+
+Code layout: `backend/app/llm.py` is the only module that talks to Claude (structured output, streaming, refusal
+handling, server-side fallbacks, cost metering). `panel.py` runs a study and `report.py` writes the readout and handles
+interviews. `routes.py` holds the HTTP API, SSE and the event channel. The frontend is two pages driven by a pure
+event reducer (`src/studyState.ts`).
+
+### API
+
+| Method | Path | |
+|---|---|---|
+| `POST` | `/api/studies` | multipart: `brief`, `panel_size` (4–12), `rounds` (1–5), optional `pdf` (≤10 MB) → `{id}` |
+| `GET` | `/api/studies` · `/api/studies/{id}` | list · full study (spec, personas, turns, scores, report, interviews) |
+| `GET` | `/api/studies/{id}/events` | SSE: live replay of the run, or a snapshot if it finished earlier |
+| `POST` | `/api/studies/{id}/personas/{idx}/chat` | `{message}` → streamed plain-text reply |
+| `GET` | `/api/health` | liveness |
+
+## Credits
+
+- Workflow inspiration: [666ghj/MiroFish](https://github.com/666ghj/MiroFish) (AGPL-3.0, no code reused).
+- Engineering guidelines in `CLAUDE.md`: [multica-ai/andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) (MIT).
+- Claude Code skills in `.claude/skills/`: [obra/superpowers](https://github.com/obra/superpowers) (MIT).
