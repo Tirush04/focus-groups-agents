@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AI Solution Proposal: Focus Groups Agents</title>
+<style>
+  @page { size: Letter; margin: 0.5in 0.6in; }
+  * { box-sizing: border-box; }
+  body { font-family: Calibri, "Segoe UI", Arial, sans-serif; font-size: 10.2pt; line-height: 1.3; color: #1c1917; margin: 0; }
+  h1 { font-size: 15.5pt; margin: 0 0 1px; letter-spacing: -0.2px; }
+  .sub { font-size: 10.3pt; color: #44403c; margin: 0 0 3px; }
+  .meta { font-size: 8.8pt; color: #57534e; border-bottom: 1.5px solid #1c1917; padding-bottom: 4px; margin-bottom: 6px; }
+  h2 { font-size: 11pt; margin: 7px 0 2px; color: #1e3a8a; break-after: avoid-page; }
+  h2 span { color: #78716c; font-weight: normal; font-size: 9pt; }
+  p { margin: 0 0 4px; }
+  table { width: 100%; border-collapse: collapse; margin: 3px 0 5px; font-size: 9pt; }
+  th, td { border: 0.6px solid #d6d3d1; padding: 2px 5px; vertical-align: top; text-align: left; }
+  th { background: #f5f5f4; font-weight: 600; }
+  .tag { display: inline-block; font-size: 7.8pt; font-weight: 700; padding: 0 4px; border-radius: 3px; }
+  .p { background: #fde68a; color: #78350f; } .a { background: #c7d2fe; color: #312e81; } .s { background: #a7f3d0; color: #064e3b; }
+  ol.steps { margin: 2px 0 4px 16px; padding: 0; } ol.steps li { margin: 0 0 1px; }
+  ul { margin: 1px 0 4px 16px; padding: 0; } li { margin: 0 0 1px; }
+  .refs { font-size: 7.9pt; color: #57534e; border-top: 0.6px solid #d6d3d1; margin-top: 6px; padding-top: 3px; }
+  .page-break { break-before: page; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .note { font-size: 8.8pt; color: #44403c; }
+  /* flowchart page */
+  .fc-title { font-size: 13pt; font-weight: 700; margin: 0 0 2px; }
+  .fc-sub { font-size: 9pt; color: #57534e; margin: 0 0 6px; }
+  svg text { font-family: Calibri, "Segoe UI", Arial, sans-serif; }
+</style>
+</head>
+<body>
+
+<h1>Focus Groups Agents</h1>
+<div class="sub">AI-simulated focus groups that let under-resourced teams stress-test an idea in minutes, before they spend on real research</div>
+<div class="meta"><b>Team:</b> [Team name]: [Member 1], [Member 2], [Member 3], [Member 4], [Member 5] &nbsp;·&nbsp; AI Solution Proposal &nbsp;·&nbsp; November 2026</div>
+
+<h2>1. Problem</h2>
+<p>Small teams must decide what to build, how to price it, and how to word it, usually with little evidence. A professionally run
+focus group costs about <b>$4,000–$7,000 online and nearly twice that in person</b> (Greenbook, 2025), and takes weeks to recruit.
+Student founders, small nonprofits, and social enterprises rarely have that money or time. Instead they ask friends, who are polite;
+run surveys that capture <i>what</i> people think but not <i>why</i>; or skip research and discover the real objections (price, trust,
+accessibility) only after launch. The cost falls hardest on mission-driven groups: a food-security nonprofit that words a program
+poorly loses the very families it is trying to reach. Large companies, meanwhile, simply hire agencies. In the spirit of serving the
+common good, we want to narrow that gap.</p>
+
+<h2>2. Role of AI</h2>
+<p>AI provides what rules cannot: a realistic, varied panel of people with distinct backgrounds who react to an idea in their own
+words, push back on each other, and explain <i>why</i>, plus a synthesis of that discussion. Research shows language models can
+reproduce group-level attitude patterns (Argyle et al., 2023), but also that they can <b>misportray and flatten identity groups</b>
+(Wang et al., 2025). We therefore use AI to <b>generate hypotheses quickly and cheaply, never as a substitute for real customers</b>,
+and we keep people and ordinary software in charge wherever judgment or exactness matters.</p>
+<table>
+  <tr><th style="width:44%">Step</th><th style="width:15%">Done by</th><th>Why</th></tr>
+  <tr><td>Write the brief and say what to learn</td><td><span class="tag p">PERSON</span></td><td>They own the decision and the context</td></tr>
+  <tr><td>Turn the brief into a study plan; recruit a diverse panel with a forced mix of supporters, neutrals, and skeptics</td><td><span class="tag a">AI</span></td><td>Open-ended interpretation; prevents an all-positive panel</td></tr>
+  <tr><td>Approve, edit, or regenerate the panel before anything runs</td><td><span class="tag p">PERSON</span></td><td>Catch stereotypes and missing groups</td></tr>
+  <tr><td>Moderate the discussion, voice each panelist, run the exit poll, draft the report</td><td><span class="tag a">AI</span></td><td>Role-play and synthesis in natural language</td></tr>
+  <tr><td>Compute statistics; check every report quote against the transcript; enforce budget, rate, and access limits</td><td><span class="tag s">SOFTWARE</span></td><td>Must be exact and auditable, never generated</td></tr>
+  <tr><td>Interpret, decide, and validate with real people</td><td><span class="tag p">PERSON</span></td><td>Synthetic opinions are hypotheses, not evidence</td></tr>
+</table>
+
+<h2>3. How it works <span>(flowchart on page 3)</span></h2>
+<ol class="steps">
+  <li><span class="tag p">PERSON</span> enters a brief (optionally a PDF) and chooses panel size (4–12) and rounds (1–5).</li>
+  <li><span class="tag a">AI</span> analyst turns it into a study plan: product, audience, 3–6 research questions, segments. <span class="tag s">SOFTWARE</span> validates it against a schema.</li>
+  <li><span class="tag a">AI</span> recruiter builds the panel: names, backgrounds, buying habits, and a stance per person.</li>
+  <li><span class="tag p">PERSON</span> <b>reviews the panel and questions</b>, edits or regenerates personas, then starts the session.</li>
+  <li><span class="tag a">AI</span> panelists give first impressions <i>independently</i>, so no one anchors the group. An <span class="tag a">AI</span> moderator then runs each round, choosing the question and who answers, and probing disagreement and quiet panelists. Answers stream live; <span class="tag s">SOFTWARE</span> stores the transcript and enforces spend and rate limits.</li>
+  <li><span class="tag a">AI</span> exit poll: each persona privately scores purchase intent (1–5), willingness to pay, top driver, and top objection. <span class="tag s">SOFTWARE</span> computes segment statistics.</li>
+  <li><span class="tag a">AI</span> writes the readout. <span class="tag s">SOFTWARE</span> matches every quote to the transcript and flags anything unverified.</li>
+  <li><span class="tag p">PERSON</span> reads the report, interviews any panelist one-on-one (<span class="tag a">AI</span> answers in character), and decides what to change.</li>
+  <li><span class="tag a">AI</span> drafts a short interview guide; the <span class="tag p">PERSON</span> takes it to 5–8 real customers to confirm or reject the findings.</li>
+</ol>
+
+<h2>4. Data</h2>
+<p>Inputs are briefs the user writes and documents that are public or their own (product pages, published reports). Our demo uses
+only <b>synthetic briefs written by the team</b>: a $12/month meal-planning app for graduate students, a text-message reminder
+program for a community food pantry, and a peer-support app for first-generation students. Every persona is generated and
+fictional; no real person is modeled. Outputs (study plan, panel, transcript, scores, report) stay in a local SQLite database.
+<i>Stretch:</i> steer panel demographics using public U.S. Census (ACS) distributions. <b>We will not use any real personal, client,
+or employer data.</b></p>
+
+<h2>5. Build plan and tools</h2>
+<p><b>Starting point.</b> We already have a working baseline: brief → panel → moderated rounds → exit poll → report → one-on-one
+interviews. In a live test (8 personas, 3 rounds) it ran in about one minute at $0, every report quote was verbatim and correctly
+attributed, and all 59 automated tests pass (51 backend, 8 frontend). The capstone adds the human checkpoints and evidence features below.</p>
+<table>
+  <tr><th style="width:62%">Must-have by December 2</th><th>Stretch</th></tr>
+  <tr><td>1. <b>Panel review gate:</b> edit, remove, or regenerate personas and research questions before the session runs</td><td>A/B test: one panel compares two concepts</td></tr>
+  <tr><td>2. <b>Evidence check:</b> each report quote marked ✓ verified or ⚠ unverified and linked to its transcript turn</td><td>Census-based panel demographics</td></tr>
+  <tr><td>3. <b>Validation guide and export:</b> AI-drafted interview guide for real customers; export study as Markdown/PDF; delete study</td><td>Claude vs. Gemini quality comparison</td></tr>
+  <tr><td>4. <b>Evaluation:</b> 3 synthetic briefs scored for quote faithfulness, stance balance, persona diversity, runtime, and cost</td><td></td></tr>
+</table>
+<p><b>Tools.</b> Python/FastAPI, SQLite, React/TypeScript. Models: <b>Google Gemini 3.5 Flash-Lite</b> (<code>gemini-3.5-flash-lite</code>,
+Gemini API free tier, default) and, optionally, <b>Anthropic Claude Opus 5.5</b> or <b>Claude Haiku 5.5</b> (Claude API) for higher
+quality. Claude Code for development, GitHub Actions for automated tests, Docker for packaging. Inspired by the open-source MiroFish
+project (ideas only, no code reused).</p>
+<p><b>Cost.</b> $0 on the Gemini free tier; the app limits concurrent calls and re-sends calls that stall. On Claude we estimate about
+$1 per study on Opus 5.5 and a few cents on Haiku 5.5, with a hard per-study budget cap. Hosting is local: $0.</p>
+<p><b>Demo.</b> Live, on the food-pantry brief: review and edit the panel → watch the moderated discussion stream → report with chart
+and verified quotes → interview the strongest skeptic → export the validation guide. Backup: a recorded run and a saved study.</p>
+<p><b>Timeline.</b> Nov 24–26: review gate and evidence check · Nov 27–29: validation guide, export, delete, free-tier warning ·
+Nov 30–Dec 1: evaluation runs, fixes, demo rehearsal · Dec 2: demo. Each feature ships with automated tests before the next starts.</p>
+<table>
+  <tr><th style="width:24%">Role</th><th style="width:16%">Member</th><th>Owns</th></tr>
+  <tr><td>Product &amp; research lead</td><td>[Name]</td><td>Problem framing, demo briefs, report format, demo script</td></tr>
+  <tr><td>AI lead</td><td>[Name]</td><td>Persona and moderator prompts, model choice, evaluation rubric</td></tr>
+  <tr><td>Backend engineer</td><td>[Name]</td><td>Panel-review API, evidence check, export and delete</td></tr>
+  <tr><td>Frontend engineer</td><td>[Name]</td><td>Panel-review screen, evidence view in the report</td></tr>
+  <tr><td>QA, privacy &amp; ethics</td><td>[Name]</td><td>Tests, bias review of generated personas, privacy controls, presentation</td></tr>
+</table>
+<p><b>What it will not do.</b> Replace real customer research or claim statistical validity; contact or recruit real people; size
+markets or forecast sales; process personal data; support multiple user accounts or public hosting; or simulate large crowds of
+hundreds of agents.</p>
+
+<h2>6. Privacy and security</h2>
+<p>In real use the tool would hold <b>unreleased ideas, pricing and strategy, and uploaded internal documents</b>. A careless user might
+also paste customer details, which the tool never needs. <b>Who can see it:</b> whoever runs the app, anyone given its access token, and
+the model provider, which receives every prompt. <b>Protections already built:</b></p>
+<ul>
+  <li>Runs locally. Data stays in a local database, and Docker exposes the app on localhost only.</li>
+  <li>An optional access token (16+ characters) is required when one is set; requests from other websites are refused.</li>
+  <li>API keys live in a git-ignored file and are never logged. Gemini calls are sent with server-side storage off.</li>
+  <li>Uploaded PDFs could carry hidden instructions to the model, but the model has no tools or secrets. The report is shown
+  without raw HTML or remote images, so a hostile document can at worst skew a report.</li>
+  <li>Per-study spend caps and concurrency limits prevent runaway costs.</li>
+</ul>
+<p><b>Planned:</b> Google may use free-tier prompts to improve its products, so the app will warn users not to submit confidential
+material on the free tier and to use a paid tier or Claude for real work. A delete-study button will remove a study entirely.</p>
+
+<div class="refs"><b>References.</b> Argyle, L. P., et al. (2023). Out of one, many: Using language models to simulate human samples.
+<i>Political Analysis, 31</i>(3), 337–351. · Wang, A., Morgenstern, J., &amp; Dickerson, J. P. (2025). Large language models that
+replace human participants can harmfully misportray and flatten identity groups. <i>Nature Machine Intelligence, 7</i>(3). ·
+Greenbook (2025). Online vs. in-person focus groups: Which delivers the best value for your research? greenbook.org.</div>
+
+<!-- ============ Page 3: flowchart ============ -->
+<div class="page-break">
+<div class="fc-title">How it works: flowchart</div>
+<div class="fc-sub">Each step sits in the lane of whoever does it. <b>Amber</b> = a person reviews or decides · <b>Indigo</b> = AI (Gemini or Claude) · <b>Green</b> = ordinary software and data. Bold borders mark human checkpoints.</div>
+<svg viewBox="0 0 720 885" width="100%" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#44403c"/>
+    </marker>
+  </defs>
+  <!-- lanes -->
+  <rect x="5" y="5" width="230" height="850" rx="8" fill="#fffbeb" stroke="#fcd34d"/>
+  <rect x="245" y="5" width="230" height="850" rx="8" fill="#eef2ff" stroke="#a5b4fc"/>
+  <rect x="485" y="5" width="230" height="850" rx="8" fill="#ecfdf5" stroke="#6ee7b7"/>
+  <text x="120" y="30" text-anchor="middle" font-size="15" font-weight="700" fill="#78350f">PERSON</text>
+  <text x="360" y="30" text-anchor="middle" font-size="15" font-weight="700" fill="#312e81">AI</text>
+  <text x="600" y="30" text-anchor="middle" font-size="15" font-weight="700" fill="#064e3b">SOFTWARE &amp; DATA</text>
+
+  <g font-size="11.5" fill="#1c1917">
+  <!-- 1 person -->
+  <rect x="20" y="50" width="200" height="62" rx="8" fill="#fde68a" stroke="#b45309" stroke-width="2.5"/>
+  <text x="120" y="72" text-anchor="middle" font-weight="700">1 · Write the brief</text>
+  <text x="120" y="88" text-anchor="middle">Idea, audience, what to learn;</text>
+  <text x="120" y="102" text-anchor="middle">optional PDF; panel size &amp; rounds</text>
+
+  <!-- 2 AI -->
+  <rect x="260" y="135" width="200" height="56" rx="8" fill="#c7d2fe" stroke="#4338ca"/>
+  <text x="360" y="157" text-anchor="middle" font-weight="700">2 · Analyst</text>
+  <text x="360" y="174" text-anchor="middle">Brief → study plan: questions,</text>
+  <text x="360" y="187" text-anchor="middle">segments</text>
+  <rect x="500" y="139" width="200" height="48" rx="8" fill="#a7f3d0" stroke="#047857"/>
+  <text x="600" y="160" text-anchor="middle" font-weight="700">Schema validation</text>
+  <text x="600" y="176" text-anchor="middle">Rejects malformed output</text>
+
+  <!-- 3 AI -->
+  <rect x="260" y="215" width="200" height="56" rx="8" fill="#c7d2fe" stroke="#4338ca"/>
+  <text x="360" y="237" text-anchor="middle" font-weight="700">3 · Recruiter</text>
+  <text x="360" y="254" text-anchor="middle">4–12 personas, forced mix of</text>
+  <text x="360" y="267" text-anchor="middle">supporters / neutrals / skeptics</text>
+
+  <!-- 4 person gate -->
+  <rect x="20" y="295" width="200" height="70" rx="8" fill="#fde68a" stroke="#b45309" stroke-width="2.5"/>
+  <text x="120" y="317" text-anchor="middle" font-weight="700">4 · REVIEW GATE</text>
+  <text x="120" y="334" text-anchor="middle">Approve, edit, remove or</text>
+  <text x="120" y="348" text-anchor="middle">regenerate personas &amp; questions</text>
+  <text x="120" y="361" text-anchor="middle" font-style="italic" fill="#78350f">Nothing runs until approved</text>
+
+  <!-- 5 AI discussion -->
+  <rect x="260" y="390" width="200" height="86" rx="8" fill="#c7d2fe" stroke="#4338ca"/>
+  <text x="360" y="411" text-anchor="middle" font-weight="700">5 · Panel discussion</text>
+  <text x="360" y="428" text-anchor="middle">Independent first impressions,</text>
+  <text x="360" y="442" text-anchor="middle">then moderator picks question &amp;</text>
+  <text x="360" y="456" text-anchor="middle">who answers, probes disagreement;</text>
+  <text x="360" y="470" text-anchor="middle">streams live (1–5 rounds)</text>
+  <rect x="500" y="395" width="200" height="76" rx="8" fill="#a7f3d0" stroke="#047857"/>
+  <text x="600" y="416" text-anchor="middle" font-weight="700">Transcript store + guards</text>
+  <text x="600" y="433" text-anchor="middle">SQLite (local); spend cap,</text>
+  <text x="600" y="447" text-anchor="middle">rate limit, retry of stalled</text>
+  <text x="600" y="461" text-anchor="middle">model calls</text>
+
+  <!-- 6 AI exit poll -->
+  <rect x="260" y="500" width="200" height="56" rx="8" fill="#c7d2fe" stroke="#4338ca"/>
+  <text x="360" y="522" text-anchor="middle" font-weight="700">6 · Exit poll</text>
+  <text x="360" y="539" text-anchor="middle">Intent 1–5, willingness to pay,</text>
+  <text x="360" y="552" text-anchor="middle">top driver &amp; objection</text>
+  <rect x="500" y="504" width="200" height="48" rx="8" fill="#a7f3d0" stroke="#047857"/>
+  <text x="600" y="525" text-anchor="middle" font-weight="700">Statistics in code</text>
+  <text x="600" y="541" text-anchor="middle">Mean intent by segment</text>
+
+  <!-- 7 AI report -->
+  <rect x="260" y="580" width="200" height="56" rx="8" fill="#c7d2fe" stroke="#4338ca"/>
+  <text x="360" y="602" text-anchor="middle" font-weight="700">7 · Report writer</text>
+  <text x="360" y="619" text-anchor="middle">Themes, segments, objections,</text>
+  <text x="360" y="632" text-anchor="middle">recommendations, quotes</text>
+  <rect x="500" y="580" width="200" height="56" rx="8" fill="#a7f3d0" stroke="#047857"/>
+  <text x="600" y="601" text-anchor="middle" font-weight="700">Evidence check</text>
+  <text x="600" y="617" text-anchor="middle">Every quote matched to the</text>
+  <text x="600" y="631" text-anchor="middle">transcript: ✓ verified / ⚠ flagged</text>
+
+  <!-- 8 person decide -->
+  <rect x="20" y="663" width="200" height="78" rx="8" fill="#fde68a" stroke="#b45309" stroke-width="2.5"/>
+  <text x="120" y="687" text-anchor="middle" font-weight="700">8 · Read, probe, decide</text>
+  <text x="120" y="704" text-anchor="middle">Reads report; interviews any</text>
+  <text x="120" y="718" text-anchor="middle">panelist 1:1; decides what</text>
+  <text x="120" y="732" text-anchor="middle">to change</text>
+  <rect x="260" y="672" width="200" height="56" rx="8" fill="#c7d2fe" stroke="#4338ca"/>
+  <text x="360" y="694" text-anchor="middle" font-weight="700">1:1 interview</text>
+  <text x="360" y="711" text-anchor="middle">Persona answers in character,</text>
+  <text x="360" y="724" text-anchor="middle">remembering the session</text>
+
+  <!-- 9 -->
+  <rect x="260" y="762" width="200" height="56" rx="8" fill="#c7d2fe" stroke="#4338ca"/>
+  <text x="360" y="784" text-anchor="middle" font-weight="700">9a · Validation guide</text>
+  <text x="360" y="801" text-anchor="middle">Interview questions to test</text>
+  <text x="360" y="814" text-anchor="middle">findings with real customers</text>
+  <rect x="20" y="758" width="200" height="64" rx="8" fill="#fde68a" stroke="#b45309" stroke-width="2.5"/>
+  <text x="120" y="780" text-anchor="middle" font-weight="700">9b · Validate for real</text>
+  <text x="120" y="797" text-anchor="middle">Talks to 5–8 real customers;</text>
+  <text x="120" y="811" text-anchor="middle">keeps or rejects each finding</text>
+  </g>
+
+  <!-- arrows -->
+  <g stroke="#44403c" stroke-width="1.6" fill="none">
+    <path d="M220,81 L300,81 L300,133" marker-end="url(#arr)"/>
+    <path d="M460,163 L498,163" marker-end="url(#arr)" stroke-dasharray="4 3"/>
+    <path d="M360,191 L360,213" marker-end="url(#arr)"/>
+    <path d="M300,271 L300,285 L120,285 L120,293" marker-end="url(#arr)"/>
+    <path d="M220,330 L340,330 L340,388" marker-end="url(#arr)"/>
+    <path d="M200,295 L200,243 L258,243" marker-end="url(#arr)" stroke-dasharray="4 3"/>
+    <path d="M460,433 L498,433" marker-end="url(#arr)" stroke-dasharray="4 3"/>
+    <path d="M360,476 L360,498" marker-end="url(#arr)"/>
+    <path d="M460,528 L498,528" marker-end="url(#arr)"/>
+    <path d="M600,552 L600,566 L430,566 L430,578" marker-end="url(#arr)"/>
+    <path d="M360,556 L360,578" marker-end="url(#arr)"/>
+    <path d="M460,608 L498,608" marker-end="url(#arr)"/>
+    <path d="M600,636 L600,650 L170,650 L170,663" marker-end="url(#arr)"/>
+    <path d="M220,694 L258,694" marker-end="url(#arr)"/>
+    <path d="M258,710 L222,710" marker-end="url(#arr)"/>
+    <path d="M120,741 L120,749 L360,749 L360,760" marker-end="url(#arr)"/>
+    <path d="M260,790 L222,790" marker-end="url(#arr)"/>
+  </g>
+  <g font-size="10" fill="#57534e" font-style="italic">
+    <text x="194" y="238" text-anchor="end">edit / regenerate</text>
+    <text x="232" y="279">panel</text>
+  </g>
+  <text x="360" y="877" text-anchor="middle" font-size="10.5" fill="#57534e">Model calls go to Gemini (free tier, storage off) or Claude; keys stay server-side. All study data stays in the local database.</text>
+</svg>
+</div>
+</body>
+</html>
