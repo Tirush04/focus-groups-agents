@@ -8,15 +8,21 @@ export type Spec = {
   research_questions: string[]; segments: string[]
 }
 export type Turn = { round: number; persona: number | null; kind: 'question' | 'answer'; text: string }
+export type ObjectionType = 'price' | 'trust' | 'no_need' | 'hassle' | 'other'
 export type Score = {
   persona: number; purchase_intent: number; willingness_to_pay: string
   top_driver: string; top_objection: string; quote: string
+  objection_type?: ObjectionType  // missing on studies made before the live room
 }
+/** A point worth a founder's attention; `quote` is the exact words the panelist said. */
+export type Highlight = { persona: number; round: number; kind: 'good' | 'bad' | 'idea'; label: string; quote: string }
+export type Phase = 'brief' | 'panel' | 'reactions' | 'rounds' | 'vote' | 'report' | 'done'
 export type Status = 'pending' | 'running' | 'done' | 'failed'
 export type StudySummary = { id: number; created_at: string; status: Status; cost_usd: number; product_name: string | null }
 export type StudyDetail = {
   id: number; status: Status; error: string | null; cost_usd: number; report_md: string | null
-  spec: Spec | null; personas: Persona[]; scores: Score[]; turns: Turn[]
+  panel_size: number; rounds: number; created_at: string
+  spec: Spec | null; personas: Persona[]; scores: Score[]; turns: Turn[]; highlights: Highlight[]
   interviews: Record<string, { kind: string; text: string }[]>
 }
 export type StudyEvent = { type: string; [key: string]: unknown }

@@ -55,3 +55,53 @@ describe('intentBySegment', () => {
       { segment: 'budget', intent: 3, n: 2 }, { segment: 'fitness', intent: 5, n: 1 }])
   })
 })
+
+describe('live room events', () => {
+  it('learns the size of the study and when it started from the running status', () => {
+    const s = applyEvent(initialState, { type: 'status', status: 'running', panel_size: 8, rounds: 3, started_ms: 1700000000000 })
+    expect(s).toMatchObject({ status: 'running', panelSize: 8, rounds: 3, startedMs: 1700000000000 })
+  })
+
+  it('tracks the phase, the round and the votes in', () => {
+    let s = applyEvent(initialState, { type: 'phase', phase: 'rounds', round: 2 })
+    expect(s).toMatchObject({ phase: 'rounds', round: 2 })
+    s = applyEvent(s, { type: 'phase', phase: 'vote' })
+    expect(s).toMatchObject({ phase: 'vote', round: 2 })  // round kept when an event has none
+    expect(applyEvent(s, { type: 'polled', count: 5 }).polled).toBe(5)
+  })
+
+  it('appends highlights without repeating one', () => {
+    const item = { persona: 1, round: 0, kind: 'bad', label: 'Too pricey', quote: 'twelve bucks is steep' }
+    let s = applyEvent(initialState, { type: 'highlights', items: [item] })
+    s = applyEvent(s, { type: 'highlights', items: [item, { ...item, persona: 2 }] })
+    expect(s.highlights.map(h => h.persona)).toEqual([1, 2])
+  })
+
+  it('remembers who is speaking and clears it at the end', () => {
+    let s = applyEvent(initialState, { type: 'turn_start', persona: 3 })
+    expect(s.speaker).toBe(3)
+    s = applyEvent(s, { type: 'delta', persona: 5, text: 'hi' })
+    expect(s.speaker).toBe(5)
+    expect(applyEvent(s, { type: 'end' }).speaker).toBeNull()
+  })
+
+  it('rebuilds everything from a snapshot, reading the start time as UTC', () => {
+    const study = { status: 'done', error: null, spec: null, personas: [], scores: [], report_md: 'R', cost_usd: 0, interviews: {},
+      turns: [], highlights: [{ persona: 0, round: 0, kind: 'good', label: 'x', quote: 'y z' }], panel_size: 6, rounds: 2,
+      created_at: '2026-12-06T15:44:33.123456' }
+    const s = applyEvent(initialState, { type: 'snapshot', study })
+    expect(s).toMatchObject({ phase: 'done', panelSize: 6, rounds: 2, startedMs: Date.UTC(2026, 11, 6, 15, 44, 33, 123) })
+    expect(s.highlights).toHaveLength(1)
+  })
+
+  it('works out where a failed study stopped', () => {
+    const base = { status: 'failed', error: 'boom', spec: { product_name: 'X' }, personas: [{}], scores: [], report_md: null, cost_usd: 0,
+      interviews: {}, highlights: [], panel_size: 4, rounds: 2, created_at: '2026-12-06T15:00:00' }
+    const phase = (turns: object[], personas: object[] = [{}]) =>
+      applyEvent(initialState, { type: 'snapshot', study: { ...base, personas, turns } }).phase
+    expect(phase([], [])).toBe('panel')  // plan made, nobody recruited yet
+    expect(phase([])).toBe('reactions')  // panel ready, no answers yet
+    expect(phase([{ round: 0, persona: 0, kind: 'answer', text: 'a' }])).toBe('reactions')
+    expect(phase([{ round: 1, persona: 0, kind: 'answer', text: 'a' }])).toBe('rounds')
+  })
+})
