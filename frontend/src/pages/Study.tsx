@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom'
 import { streamEvents } from '../api'
 import Interview from '../components/Interview'
 import Report from '../components/Report'
+import Waiting from '../components/Waiting'
 import { applyEvent, initialState } from '../studyState'
 
 const stanceColor = { supporter: 'bg-emerald-100 text-emerald-800', neutral: 'bg-stone-200 text-stone-700', skeptic: 'bg-amber-100 text-amber-800' }
@@ -48,7 +49,7 @@ export default function StudyPage() {
             ? <p key={i} className="pt-3 font-medium text-stone-800">Round {t.round} · Moderator: {t.text}</p>
             : <p key={i} className="rounded-md bg-white p-3"><b>{name(t.persona)}:</b> {t.text}</p>)}
           {Object.entries(s.live).map(([p, text]) => (
-            <p key={`live-${p}`} className="rounded-md bg-white p-3 text-stone-500"><b>{name(+p)}:</b> {text || '…'}</p>
+            <p key={`live-${p}`} className="rounded-md bg-white p-3 text-stone-500"><b>{name(+p)}:</b> {text || <Waiting />}</p>
           ))}
         </section>
       )}
