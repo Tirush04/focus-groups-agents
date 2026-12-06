@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { Highlight, Score } from './api'
-import { loadGuess, mood, progressLabel, reveal, saveGuess, splitByHighlights, stepStates } from './liveRoom'
+import { loadGuess, mood, progressLabel, reveal, saveGuess, splitByHighlights, stepStates, waitingOn } from './liveRoom'
 import { initialState } from './studyState'
 
 const hl = (persona: number, kind: Highlight['kind'], quote: string, label = 'A point'): Highlight =>
@@ -98,5 +98,15 @@ describe('guess storage', () => {
   it('survives corrupted storage', () => {
     localStorage.setItem('guess:9', '{not json')
     expect(loadGuess(9)).toEqual({ avg: null, critic: null, complaint: null })
+  })
+})
+
+describe('waitingOn', () => {
+  const base = { ...initialState, status: 'running' as const }
+  it('names the silent step the app is waiting on', () => {
+    expect(waitingOn({ ...base, phase: 'rounds', round: 2, turns: [{ round: 1, persona: null, kind: 'question', text: 'q' }] })).toBe('moderator')
+    expect(waitingOn({ ...base, phase: 'rounds', round: 2, turns: [{ round: 2, persona: null, kind: 'question', text: 'q' }] })).toBeNull()
+    expect(waitingOn({ ...base, phase: 'vote' })).toBe('vote')
+    expect(waitingOn({ ...base, phase: 'reactions' })).toBeNull()
   })
 })

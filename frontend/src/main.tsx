@@ -11,7 +11,7 @@ const StudyKeyed = () => <StudyPage key={useParams().id} />
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
-      <header className="border-b border-zinc-200 bg-white">
+      <header className="border-b border-zinc-200 bg-white print:hidden">
         <div className="mx-auto flex max-w-6xl items-baseline gap-3 px-5 py-4 sm:px-8">
           <Link to="/" className="text-lg font-semibold tracking-tight">Focus Groups Agents</Link>
           <span className="hidden text-sm text-zinc-500 sm:inline">synthetic focus groups with AI personas</span>

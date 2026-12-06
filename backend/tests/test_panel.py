@@ -224,3 +224,23 @@ async def test_slow_highlights_are_cancelled_so_nothing_is_sent_after_end():
     engine = make_engine("sqlite://")
     events = await asyncio.wait_for(run(SlowHighlights(results()), engine, new_study(engine)), timeout=5)
     assert events[-1]["type"] == "end" and not [e for e in events if e["type"] == "highlights"]
+
+
+async def test_each_round_is_announced_before_the_slow_moderator_call():
+    seen = []
+
+    class Watching(FakeLLM):
+        async def parse(self, schema, **kw):
+            if schema is ModeratorMove:
+                seen.append([e.get("round") for e in events if e["type"] == "phase" and e["phase"] == "rounds"])
+            return await super().parse(schema, **kw)
+
+    events = []
+    engine = make_engine("sqlite://")
+    sid = new_study(engine)
+
+    async def emit(e):
+        events.append(e)
+
+    await StudyRun(sid, Watching(results()), engine, emit).run(pdf=None)
+    assert seen == [[1], [1, 2]]  # round r is already on screen when the moderator starts thinking

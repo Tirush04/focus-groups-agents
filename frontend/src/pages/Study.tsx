@@ -39,14 +39,14 @@ export default function StudyPage() {
       {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-800">{error}</p>}
 
       {running ? <LiveRoom id={id} s={s} /> : (
-        <>
+        <div className="space-y-8 print:hidden">
           <CallTheRoom id={id} s={s} />
           {s.highlights.length > 0 && <Insights s={s} />}
-        </>
+        </div>
       )}
       {s.report && <Report state={s} />}
-      {s.status === 'done' && s.ended && <Interview studyId={id} personas={s.personas} initial={s.interviews} />}
-      <Transcript s={s} />
+      {s.status === 'done' && s.ended && <div className="print:hidden"><Interview studyId={id} personas={s.personas} initial={s.interviews} /></div>}
+      <div className="print:hidden"><Transcript s={s} /></div>
     </div>
   )
 }

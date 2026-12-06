@@ -33,3 +33,9 @@ mark.hl-idea { background: #e4e4e7; color: inherit; border-radius: 3px; padding:
   .pop-in, .soft-pulse { animation: none; }
   * { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
 }
+
+/* "Download PDF" prints the report only: the rest of the page is marked print:hidden. */
+@media print {
+  body { background: #fff; }
+  section { box-shadow: none !important; border: 0 !important; }
+}

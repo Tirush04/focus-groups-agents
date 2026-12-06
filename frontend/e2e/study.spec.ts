@@ -102,6 +102,7 @@ test('finished study: reveal, highlighted words, report and interview', async ({
   await expect(page.getByText('You read the room: 2 of 3')).toBeVisible()  // average missed (mean 3), critic and complaint right
   await expect(page.getByText('Price is the main barrier.')).toBeVisible()
   await expect(page).toHaveTitle(/Report ready · MealMate/)
+  await expect(page.getByRole('button', { name: 'Download PDF' })).toBeVisible()
   await expect(page.locator('article img')).toHaveCount(0)  // model output can't load remote images
 
   await page.getByText(/Full transcript/).click()

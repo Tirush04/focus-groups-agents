@@ -48,7 +48,7 @@ export default function NewStudy() {
             <input name="panel_size" type="number" min={4} max={12} defaultValue={8} className={field} /></label>
           <label className="block"><span className="font-medium">Rounds</span>
             <input name="rounds" type="number" min={1} max={5} defaultValue={3} className={field} /></label>
-          <label className="col-span-2 block sm:col-span-1"><span className="font-medium">PDF (optional)</span>
+          <label className="col-span-2 block sm:col-span-1"><span className="font-medium">Upload your idea as a PDF (optional)</span>
             <input name="pdf" type="file" accept="application/pdf" className="mt-3 block w-full text-sm" /></label>
         </div>
         {error && <p role="alert" className="text-rose-800">{error}</p>}

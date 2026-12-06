@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Persona } from '../../api'
 import type { StudyState } from '../../studyState'
 import Waiting from '../Waiting'
+import { waitingOn } from '../../liveRoom'
 import { Avatar, Surface, btn, usePrefersReducedMotion } from './shared'
 
 const tail = (text: string) => (text.length > 260 ? '…' + text.slice(-260) : text)
@@ -57,6 +58,15 @@ export default function Speaker({ s }: { s: StudyState }) {
       </Surface>
     )
   }
+  const waiting = waitingOn(s)
+  if (waiting) return (
+    <Surface label={waiting === 'vote' ? 'The vote' : 'The moderator'}>
+      <p className="text-lg leading-snug text-zinc-800">
+        {waiting === 'vote' ? `Panelists are casting their final votes: ${s.polled} of ${s.panelSize} in.` : `Choosing the question for round ${s.round}, based on what has been said so far.`}
+      </p>
+      <p className="mt-3 text-sm text-zinc-500"><Waiting /></p>
+    </Surface>
+  )
   if (s.personas.length) return <Spotlight personas={s.personas} />
   return (
     <Surface label="Getting ready">

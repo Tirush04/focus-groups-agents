@@ -47,7 +47,14 @@ export default function Report({ state: s }: { state: StudyState }) {
   const report = useDeferredValue(s.report)  // keeps streaming smooth: re-parse only when idle
   return (
     <section className="space-y-6 rounded-2xl border border-zinc-200 bg-white p-6 shadow-soft">
-      <h2 className="text-xl font-semibold tracking-tight">Report</h2>
+      <div className="flex items-center justify-between gap-4">
+        <h2 className="text-xl font-semibold tracking-tight">Report</h2>
+        {s.status === 'done' && (
+          <button onClick={() => window.print()} className="min-h-11 rounded-lg border border-zinc-300 bg-white px-4 text-sm font-medium transition-transform hover:bg-zinc-100 active:scale-[0.98] print:hidden">
+            Download PDF
+          </button>
+        )}
+      </div>
       {s.scores.length > 0 && <Scores personas={s.personas} scores={s.scores} />}
       <article className="prose-sm max-w-none space-y-3 [&_h2]:mt-6 [&_h2]:text-base [&_h2]:font-semibold [&_li]:ml-5 [&_li]:list-disc">
         <Markdown components={markdownComponents}>{report}</Markdown>

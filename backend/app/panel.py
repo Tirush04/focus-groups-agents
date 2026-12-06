@@ -150,10 +150,10 @@ class StudyRun:
         system = prompts.MODERATOR.format(product_name=self.spec.product_name, summary=self.spec.summary,
                                           questions="\n".join(f"- {q}" for q in self.spec.research_questions),
                                           roster=roster)
+        await self._phase("rounds", round=round_)  # on screen before the (slow) moderator call
         ask = f"This is round {round_} of {total}. Choose the next question and 2-5 panelists to answer it."
         move = await self.llm.parse(ModeratorMove, system=system, effort="medium",
                                     messages=[user_msg(self.turns, self.personas, ask)])
-        await self._phase("rounds", round=round_)
         await self._discuss(self._question(round_, move.question))
         for idx in pick(move.persona_indexes, len(self.personas)):
             await self._discuss(await self._answer(idx, round_, move.question, self.turns))

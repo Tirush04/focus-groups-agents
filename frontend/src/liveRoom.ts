@@ -28,6 +28,13 @@ export function progressLabel(s: StudyState): string {
   }
 }
 
+/** The silent step the app is waiting on, so the screen can say so instead of looking idle. */
+export function waitingOn(s: StudyState): 'moderator' | 'vote' | null {
+  if (s.phase === 'vote') return 'vote'
+  const asked = s.turns.some(t => t.kind === 'question' && t.round === s.round)
+  return s.phase === 'rounds' && !asked ? 'moderator' : null
+}
+
 export function mood(highlights: Highlight[]) {
   const count = (k: Highlight['kind']) => highlights.filter(h => h.kind === k).length
   const good = count('good'), bad = count('bad'), idea = count('idea')
