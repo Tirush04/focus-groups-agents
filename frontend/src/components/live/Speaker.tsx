@@ -22,7 +22,7 @@ function Spotlight({ personas }: { personas: Persona[] }) {
   const p = personas[((i % personas.length) + personas.length) % personas.length]
   return (
     <Surface label="Meet the panel">
-      <div key={p.name} className="pop-in">
+      <div key={i} className="pop-in">
         <div className="flex items-center gap-3">
           <Avatar p={p} />
           <div><p className="font-medium">{p.name}, {p.age}</p><p className="text-sm text-zinc-500">{p.occupation} · {p.location}</p></div>

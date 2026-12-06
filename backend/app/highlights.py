@@ -14,7 +14,7 @@ def locate(quote: str, text: str) -> str | None:
     words = quote.translate(_FOLD).lower().strip(" \"'.,;:!?").split()
     if len(words) < 2 or len(folded) != len(text):
         return None
-    found = re.search(r"\s+".join(map(re.escape, words)), folded)
+    found = re.search(r"(?<!\w)" + r"\s+".join(map(re.escape, words)) + r"(?!\w)", folded)
     return text[found.start():found.end()] if found else None
 
 
@@ -30,7 +30,7 @@ async def find_highlights(llm, spec: StudySpec, personas: list[Persona], answers
             exact = locate(h.quote, a.text) if a.persona_idx == h.persona else None
             if exact and (h.persona, exact) not in seen:
                 seen.add((h.persona, exact))
-                out.append({"persona": h.persona, "round": a.round, "kind": h.kind, "label": h.label.strip(),
+                out.append({"persona": h.persona, "round": a.round, "kind": h.kind, "label": h.label.strip()[:40],
                             "quote": exact})
                 break
     return out

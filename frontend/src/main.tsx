@@ -1,9 +1,12 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { BrowserRouter, Link, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Link, Route, Routes, useParams } from 'react-router-dom'
 import './index.css'
 import NewStudy from './pages/NewStudy'
 import StudyPage from './pages/Study'
+
+/** A fresh page (and fresh state) for every study, so one study's guesses never leak into another. */
+const StudyKeyed = () => <StudyPage key={useParams().id} />
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -17,7 +20,7 @@ createRoot(document.getElementById('root')!).render(
       <main className="mx-auto max-w-6xl px-5 py-8 sm:px-8 sm:py-10">
         <Routes>
           <Route path="/" element={<NewStudy />} />
-          <Route path="/studies/:id" element={<StudyPage />} />
+          <Route path="/studies/:id" element={<StudyKeyed />} />
         </Routes>
       </main>
     </BrowserRouter>

@@ -81,7 +81,10 @@ describe('live room events', () => {
     let s = applyEvent(initialState, { type: 'turn_start', persona: 3 })
     expect(s.speaker).toBe(3)
     s = applyEvent(s, { type: 'delta', persona: 5, text: 'hi' })
-    expect(s.speaker).toBe(5)
+    expect(s.speaker).toBe(3)  // others streaming at the same time do not steal the spotlight
+    s = applyEvent(s, { type: 'turn', round: 0, persona: 3, kind: 'answer', text: 'done' })
+    s = applyEvent(s, { type: 'delta', persona: 5, text: ' more' })
+    expect(s.speaker).toBe(5)  // once the speaker finishes, the next one in line takes over
     expect(applyEvent(s, { type: 'end' }).speaker).toBeNull()
   })
 

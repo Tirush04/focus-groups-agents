@@ -32,9 +32,12 @@ export function fromDetail(d: StudyDetail): StudyState {
     ...initialState, status: d.status, error: d.error, spec: d.spec, personas: d.personas, turns: d.turns,
     scores: d.scores, report: d.report_md ?? '', cost: d.cost_usd, interviews: d.interviews,
     highlights: d.highlights ?? [], phase: phaseFromData(d), panelSize: d.panel_size ?? d.personas.length,
-    rounds: d.rounds ?? 0, startedMs: d.created_at ? utcMs(d.created_at) : null,
+    rounds: d.rounds ?? 0, round: Math.max(0, ...d.turns.map(t => t.round)), startedMs: d.created_at ? utcMs(d.created_at) : null,
   }
 }
+
+/** Keep the spotlight on whoever is still replying; only move on once they finish. */
+const nextSpeaker = (s: StudyState, candidate: number) => (s.speaker !== null && s.speaker in s.live ? s.speaker : candidate)
 
 /** Pure reducer over the backend's event stream (see backend/app/panel.py for the event types). */
 export function applyEvent(s: StudyState, e: StudyEvent): StudyState {
@@ -54,10 +57,10 @@ export function applyEvent(s: StudyState, e: StudyEvent): StudyState {
     }
     case 'spec': return { ...s, spec: e.spec as Spec }
     case 'personas': return { ...s, personas: e.personas as Persona[] }
-    case 'turn_start': return { ...s, live: { ...s.live, [e.persona as number]: '' }, speaker: e.persona as number }
+    case 'turn_start': return { ...s, live: { ...s.live, [e.persona as number]: '' }, speaker: nextSpeaker(s, e.persona as number) }
     case 'delta': {
       const p = e.persona as number
-      return { ...s, live: { ...s.live, [p]: (s.live[p] ?? '') + (e.text as string) }, speaker: p }
+      return { ...s, live: { ...s.live, [p]: (s.live[p] ?? '') + (e.text as string) }, speaker: nextSpeaker(s, p) }
     }
     case 'turn': {
       const live = { ...s.live }

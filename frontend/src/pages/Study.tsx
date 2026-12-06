@@ -22,7 +22,8 @@ export default function StudyPage() {
   }, [id])
 
   const title = s.spec?.product_name ?? 'Setting up the study…'
-  useEffect(() => { document.title = `${progressLabel(s)} · ${title} · Focus Groups Agents` }, [s, title])
+  const progress = progressLabel(s)
+  useEffect(() => { document.title = `${progress} · ${title} · Focus Groups Agents` }, [progress, title])
 
   const error = s.error || streamError
   const running = s.status === 'pending' || s.status === 'running'

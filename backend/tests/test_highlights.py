@@ -52,3 +52,15 @@ async def test_prompt_lists_each_answer_with_its_panelist_number(fake_llm):
     text = call["messages"][0]["content"][-1]["text"]
     assert "[1] P1" in text and "round 2" in text and "I would love a free tier." in text
     assert call["effort"] == "low"
+
+
+def test_locate_matches_whole_words_only():
+    assert locate("ice is too high", "The price is too high for me.") is None
+    assert locate("price is too high", "The price is too high for me.") == "price is too high"
+
+
+async def test_labels_are_capped_so_the_board_stays_tidy(fake_llm):
+    long = "Price " + "really " * 30
+    llm = fake_llm({HighlightBatch: HighlightBatch(highlights=[hl(0, "twelve bucks a month", label=long)])})
+    out = await find_highlights(llm, SPEC, [persona(0)], [answer(0, "Twelve bucks a month is steep.")])
+    assert len(out[0]["label"]) <= 40
