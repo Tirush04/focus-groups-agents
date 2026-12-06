@@ -46,6 +46,7 @@ export default function Speaker({ s }: { s: StudyState }) {
   const p = s.speaker !== null ? s.personas[s.speaker] : undefined
   const text = s.speaker !== null ? s.live[s.speaker] : undefined
   if (p && text !== undefined) {
+    const asked = s.turns.findLast(t => t.kind === 'question')
     const others = Object.keys(s.live).length - 1
     return (
       <Surface label="Speaking now">
@@ -54,6 +55,7 @@ export default function Speaker({ s }: { s: StudyState }) {
           <div><p className="font-medium">{p.name}, {p.age}</p><p className="text-sm text-zinc-500">{p.occupation} · {p.stance}</p></div>
         </div>
         <p className="mt-4 text-lg leading-snug text-zinc-800">{text ? tail(text) : <Waiting />}</p>
+        {asked && <p className="mt-4 border-t border-zinc-100 pt-3 text-sm text-zinc-600"><b className="font-medium">Moderator asked:</b> {asked.text}{asked.why && <span className="mt-1 block text-zinc-500">Why this question: {asked.why}</span>}</p>}
         {others > 0 && <p className="mt-3 text-sm text-zinc-500">{others} more replying</p>}
       </Surface>
     )

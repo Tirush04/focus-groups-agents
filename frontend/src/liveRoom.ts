@@ -15,6 +15,7 @@ export function stepStates(s: Pick<StudyState, 'phase' | 'status'>) {
 /** One line saying exactly where the study is. Also used for the browser tab title. */
 export function progressLabel(s: StudyState): string {
   if (s.status === 'done') return 'Report ready'
+  if (s.status === 'review') return 'Waiting for your review'
   switch (s.phase) {
     case 'brief': return 'Reading your brief'
     case 'panel': return 'Building the panel'

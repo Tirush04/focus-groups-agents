@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class StudySpec(BaseModel):
@@ -9,6 +9,7 @@ class StudySpec(BaseModel):
     target_audience: str
     research_questions: list[str] = Field(description="3-6 questions the study must answer.")
     segments: list[str] = Field(description="2-4 audience segments worth comparing.")
+    is_free: bool = Field(default=False, description="True only if the brief says it costs its users nothing.")
 
 
 class Persona(BaseModel):
@@ -22,6 +23,31 @@ class Persona(BaseModel):
     buying_behavior: str
     stance: Literal["supporter", "neutral", "skeptic"]
     speaking_style: str
+
+
+class Review(BaseModel):
+    """What a person approved (and possibly edited) before the discussion starts."""
+    summary: str = Field(min_length=1, max_length=2000)
+    research_questions: list[str] = Field(min_length=1, max_length=10)
+    is_free: bool
+    personas: list[Persona] = Field(min_length=4, max_length=12)
+
+    @field_validator("research_questions")
+    @classmethod
+    def _questions(cls, v):
+        if any(not q.strip() or len(q) > 500 for q in v):
+            raise ValueError("Each question needs 1-500 characters")
+        return v
+
+    @field_validator("personas")
+    @classmethod
+    def _personas(cls, v):
+        names = {p.name.strip() for p in v}
+        if "" in names or len(names) < len(v):
+            raise ValueError("Each panelist needs their own name")
+        if any(isinstance(x, str) and len(x) > 2000 for p in v for x in p.model_dump().values()):
+            raise ValueError("Panelist details can be at most 2000 characters each")
+        return v
 
 
 class PersonaPanel(BaseModel):

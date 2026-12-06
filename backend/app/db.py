@@ -14,7 +14,7 @@ class Study(SQLModel, table=True):
     brief: str
     panel_size: int
     rounds: int
-    status: str = "pending"  # pending | running | done | failed
+    status: str = "pending"  # pending | running | review | done | failed
     error: str | None = None
     spec_json: str | None = None
     cost_usd: float = 0.0
@@ -43,7 +43,8 @@ class TurnRow(SQLModel, table=True):
             return json.loads(self.data_json) | {"persona": self.persona_idx}
         if self.kind == "highlight":  # data_json holds kind + label; text holds the exact quote
             return json.loads(self.data_json) | {"persona": self.persona_idx, "round": self.round, "quote": self.text}
-        return {"round": self.round, "persona": self.persona_idx, "kind": self.kind, "text": self.text}
+        why = json.loads(self.data_json) if self.kind == "question" and self.data_json else {}
+        return {"round": self.round, "persona": self.persona_idx, "kind": self.kind, "text": self.text, **why}
 
 
 def make_engine(url: str):

@@ -50,7 +50,7 @@ export default function CallTheRoom({ id, s }: { id: number; s: StudyState }) {
     <Surface label="Call the room">
       <p className="text-sm text-zinc-600">{locked ? 'The vote is in, so your calls are locked. Results come with the report.' : 'Make your calls before the panel votes. How well do you know your customers?'}</p>
       <div className="mt-4 space-y-5">
-        <fieldset disabled={locked} className="disabled:opacity-60"><legend className="mb-2 text-sm font-medium">Average score (1 = no way, 5 = take my money)</legend>
+        <fieldset disabled={locked} className="disabled:opacity-60"><legend className="mb-2 text-sm font-medium">Average score (1 = no way, 5 = {s.spec?.is_free ? 'count me in' : 'take my money'})</legend>
           <div className="flex flex-wrap gap-2">{[1, 2, 3, 4, 5].map(n => <Choice key={n} name="avg" value={String(n)} checked={guess.avg === n} onChange={() => set({ avg: n })}>{String(n)}</Choice>)}</div></fieldset>
         <div className={locked ? 'opacity-60' : ''}><label htmlFor="critic" className="mb-2 block text-sm font-medium">Toughest critic</label>
           <select id="critic" value={guess.critic ?? ''} onChange={e => set({ critic: e.target.value === '' ? null : Number(e.target.value) })}
@@ -59,7 +59,7 @@ export default function CallTheRoom({ id, s }: { id: number; s: StudyState }) {
             {s.personas.map((p, i) => <option key={i} value={i}>{p.name}</option>)}
           </select></div>
         <fieldset disabled={locked} className="disabled:opacity-60"><legend className="mb-2 text-sm font-medium">Biggest complaint</legend>
-          <div className="flex flex-wrap gap-2">{COMPLAINTS.map(c => <Choice key={c.id} name="complaint" value={c.id} checked={guess.complaint === c.id} onChange={() => set({ complaint: c.id })}>{c.label}</Choice>)}</div></fieldset>
+          <div className="flex flex-wrap gap-2">{COMPLAINTS.filter(c => !s.spec?.is_free || c.id !== 'price').map(c => <Choice key={c.id} name="complaint" value={c.id} checked={guess.complaint === c.id} onChange={() => set({ complaint: c.id })}>{c.label}</Choice>)}</div></fieldset>
       </div>
     </Surface>
   )

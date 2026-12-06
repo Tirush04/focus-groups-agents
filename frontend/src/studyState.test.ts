@@ -38,6 +38,24 @@ describe('applyEvent', () => {
   })
 })
 
+describe('review gate, reasons and quotes', () => {
+  it('waits for review, then takes the approved panel', () => {
+    let s = applyEvent(initialState, { type: 'personas', personas: [persona('a'), persona('b')] })
+    s = applyEvent(s, { type: 'status', status: 'review' })
+    expect(s.status).toBe('review')
+    s = applyEvent(s, { type: 'personas', personas: [persona('b')] })
+    s = applyEvent(s, { type: 'status', status: 'running', panel_size: 1 })
+    expect(s).toMatchObject({ status: 'running', panelSize: 1 })
+    expect(s.personas).toHaveLength(1)
+  })
+  it('keeps why a question was asked and which quotes are real', () => {
+    let s = applyEvent(initialState, { type: 'turn', round: 1, persona: null, kind: 'question', text: 'Q?', why: 'probe' })
+    expect(s.turns[0].why).toBe('probe')
+    s = applyEvent(s, { type: 'report', markdown: 'R', quotes: [{ quote: 'q', said_by: null }] })
+    expect(s.quotes).toEqual([{ quote: 'q', said_by: null }])
+  })
+})
+
 describe('parseSSE', () => {
   it('returns complete frames and keeps the partial tail', () => {
     const { events, rest } = parseSSE('data: {"type":"a"}\r\n\r\ndata: {"type":"b"}\n\ndata: {"ty')

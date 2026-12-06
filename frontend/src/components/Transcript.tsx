@@ -21,7 +21,7 @@ export default function Transcript({ s }: { s: StudyState }) {
           <summary className={summary}>Full transcript ({answers} answers)</summary>
           <div className="space-y-3 pb-4 pt-2">
             {s.turns.map((t, i) => t.kind === 'question'
-              ? <p key={i} className="pt-3 font-medium text-zinc-800">Round {t.round} · Moderator: {t.text}</p>
+              ? <p key={i} className="pt-3 font-medium text-zinc-800">Round {t.round} · Moderator: {t.text}{t.why && <span className="mt-1 block text-sm font-normal text-zinc-500">Why this question: {t.why}</span>}</p>
               : (
                 <p key={i} className="rounded-lg bg-zinc-50 p-3"><b>{name(t.persona)}:</b>{' '}
                   {splitByHighlights(t.text, t.persona as number, s.highlights).map((part, j) => part.kind

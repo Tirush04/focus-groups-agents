@@ -6,6 +6,8 @@ import CallTheRoom from '../components/live/CallTheRoom'
 import Insights from '../components/live/Insights'
 import LiveRoom from '../components/live/LiveRoom'
 import Report from '../components/Report'
+import Review from '../components/Review'
+import Roles from '../components/Roles'
 import Transcript from '../components/Transcript'
 import { progressLabel } from '../liveRoom'
 import { applyEvent, initialState } from '../studyState'
@@ -38,7 +40,7 @@ export default function StudyPage() {
       </header>
       {error && <p role="alert" className="rounded-lg bg-rose-50 p-3 text-rose-800">{error}</p>}
 
-      {running ? <LiveRoom id={id} s={s} /> : (
+      {s.status === 'review' && s.spec ? <Review id={id} spec={s.spec} personas={s.personas} /> : running ? <LiveRoom id={id} s={s} /> : (
         <div className="space-y-8 print:hidden">
           <CallTheRoom id={id} s={s} />
           {s.highlights.length > 0 && <Insights s={s} />}
@@ -46,7 +48,7 @@ export default function StudyPage() {
       )}
       {s.report && <Report state={s} />}
       {s.status === 'done' && s.ended && <div className="print:hidden"><Interview studyId={id} personas={s.personas} initial={s.interviews} /></div>}
-      <div className="print:hidden"><Transcript s={s} /></div>
+      <div className="space-y-3 print:hidden">{s.status !== 'review' && <Transcript s={s} />}<Roles /></div>
     </div>
   )
 }

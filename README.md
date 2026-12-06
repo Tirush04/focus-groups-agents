@@ -17,7 +17,8 @@ about a minute at $0 on Gemini's free tier.
 flowchart LR
   B[Brief + optional PDF] --> A[Brief analyst<br/>→ study spec]
   A --> R[Recruiter<br/>→ N diverse personas]
-  R --> F[Round 0<br/>independent first impressions]
+  R --> G{{Person reviews<br/>and edits}}
+  G --> F[Round 0<br/>independent first impressions]
   F --> M{Moderator<br/>picks question + panelists}
   M --> P[Panelists answer,<br/>seeing the transcript]
   P -->|next round| M
@@ -29,11 +30,12 @@ flowchart LR
 | Stage | What it does | Effort |
 |---|---|---|
 | Brief analyst | Turns the brief into product, audience, research questions and segments (structured output) | medium |
-| Recruiter | Builds a mixed panel with an enforced stance mix (supporter / neutral / skeptic) | medium |
+| Recruiter | Builds a mixed panel, asked for a spread of supporters, neutrals and skeptics | medium |
+| **Review gate** | The study stops until a person approves the plan and panel. They can edit the summary, the research questions and any panelist, or remove panelists (at least 4 stay) | a person |
 | Panelists | Stay in character, push back, and reference each other by name. First impressions run in parallel and blind to each other, so no one anchors the group | low |
 | Moderator | Chooses each next question and who answers, probing disagreements and quiet panelists | medium |
-| Exit poll | Each persona privately scores purchase intent (1–5), willingness to pay, top driver and top objection | low |
-| Report | Readout with themes, segment differences, objections and recommendations, with verbatim quotes. Stats are computed in code, not by the model | high |
+| Exit poll | Each persona privately scores purchase intent (1–5), willingness to pay, top driver and top objection. For free programs it asks about likelihood to use instead of price | low |
+| Report | Readout with themes, segment differences, objections and recommendations, with verbatim quotes. Stats are computed, and every quote checked word for word, in code, not by the model | high |
 
 The workflow idea (seed → personas → simulation → report → talk to agents) is inspired by
 [MiroFish](https://github.com/666ghj/MiroFish). None of its code is used; this is a small, focus-group-specific
@@ -131,6 +133,7 @@ event reducer (`src/studyState.ts`).
 |---|---|---|
 | `POST` | `/api/studies` | multipart: `brief`, `panel_size` (4–12), `rounds` (1–5), optional `pdf` (≤10 MB) → `{id}` |
 | `GET` | `/api/studies` · `/api/studies/{id}` | list · full study (spec, personas, turns, scores, report, interviews) |
+| `POST` | `/api/studies/{id}/approve` | approve a study in `review`: `{summary, research_questions, is_free, personas}` |
 | `GET` | `/api/studies/{id}/events` | SSE: live replay of the run, or a snapshot if it finished earlier |
 | `POST` | `/api/studies/{id}/personas/{idx}/chat` | `{message}` → streamed plain-text reply |
 | `GET` | `/api/health` | liveness |

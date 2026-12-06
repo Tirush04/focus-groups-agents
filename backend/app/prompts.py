@@ -39,6 +39,10 @@ FIRST_IMPRESSIONS = ("Before any discussion: what is your honest first reaction 
 EXIT_POLL = ("The session is over. Privately and honestly, fill in your exit survey about "
              "{product_name}, based on everything you said and heard.")
 
+FREE_EXIT_POLL = (" It is free to use, so do not answer about buying or price. Read purchase_intent as how likely "
+                  "you are to use it (1 = definitely not, 5 = definitely). For willingness_to_pay, say what time, "
+                  "travel or personal information you would be willing to give to use it.")
+
 REPORT = """You are a research analyst writing the readout of a synthetic focus group (AI personas, not
 real consumers — say so once, briefly, in the caveats). Write in Markdown with these sections:
 ## Executive summary · ## Answers to the research questions · ## Key themes · ## Segment differences ·

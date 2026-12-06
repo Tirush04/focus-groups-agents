@@ -1,9 +1,17 @@
 from sqlmodel import Session, select
 
-from app.db import Study, TurnRow, make_engine
+from app.db import PersonaRow, Study, TurnRow, make_engine
 from app.llm import BudgetExceeded
 from app.panel import StudyRun
-from app.schemas import Highlight, HighlightBatch, ModeratorMove, PersonaPanel, PersonaScore, StudySpec
+from app.schemas import (
+    Highlight,
+    HighlightBatch,
+    ModeratorMove,
+    PersonaPanel,
+    PersonaScore,
+    Review,
+    StudySpec,
+)
 from tests.conftest import FakeLLM
 from tests.test_study import SPEC, persona
 
@@ -38,8 +46,23 @@ async def run(llm, engine, study_id):
     async def emit(e):
         events.append(e)
 
-    await StudyRun(study_id, llm, engine, emit).run(pdf=None)
+    run_ = approving(StudyRun(study_id, llm, engine, emit))
+    await run_.run(pdf=None)
     return events
+
+
+def approving(run_, **edits):
+    """A person who approves the panel as soon as it is shown, with any edits given."""
+    emit = run_.emit
+
+    async def watch(e):
+        await emit(e)
+        if e.get("status") == "review":
+            assert run_.approve(Review(**{"summary": run_.spec.summary, "is_free": run_.spec.is_free,
+                                          "research_questions": run_.spec.research_questions,
+                                          "personas": run_.personas} | edits))
+    run_.emit = watch
+    return run_
 
 
 async def test_full_study_runs_rounds_scores_and_report():
@@ -242,5 +265,79 @@ async def test_each_round_is_announced_before_the_slow_moderator_call():
     async def emit(e):
         events.append(e)
 
-    await StudyRun(sid, Watching(results()), engine, emit).run(pdf=None)
+    await approving(StudyRun(sid, Watching(results()), engine, emit)).run(pdf=None)
     assert seen == [[1], [1, 2]]  # round r is already on screen when the moderator starts thinking
+
+
+async def test_no_discussion_until_a_person_approves():
+    import asyncio
+    engine = make_engine("sqlite://")
+    sid = new_study(engine)
+    llm = FakeLLM(results())
+    events = []
+
+    async def emit(e):
+        events.append(e)
+    run_ = StudyRun(sid, llm, engine, emit)
+    task = asyncio.create_task(run_.run(pdf=None))
+    while not run_.waiting:
+        await asyncio.sleep(0)
+    await asyncio.sleep(0.05)
+    with Session(engine) as s:
+        assert s.get(Study, sid).status == "review"
+    assert len(llm.calls) == 2 and not [e for e in events if e["type"] == "turn"]  # analyst + recruiter only
+    task.cancel()
+
+
+async def test_edits_at_the_gate_are_what_the_ai_uses():
+    engine = make_engine("sqlite://")
+    sid = new_study(engine, panel_size=5)
+    llm = FakeLLM(results(n=5))
+
+    async def emit(e):
+        pass
+    kept = [persona(i).model_copy(update={"name": f"Edited{i}"}) for i in range(4)]
+    await approving(StudyRun(sid, llm, engine, emit), summary="A corrected summary", is_free=False,
+                    research_questions=["Is it safe?"], personas=kept).run(pdf=None)
+    after = llm.calls[2:]
+    moderator = next(c for c in after if c["schema"] is ModeratorMove)
+    assert "Is it safe?" in moderator["system"] and "Would you pay?" not in moderator["system"]
+    assert "Edited3" in moderator["system"] and "4:" not in moderator["system"]
+    assert all("A corrected summary" in c["system"] for c in after if c["effort"] == "low" and c["schema"] is None)
+    with Session(engine) as s:
+        study = s.get(Study, sid)
+        rows = s.exec(select(PersonaRow).where(PersonaRow.study_id == sid)).all()
+    assert (study.status, study.panel_size, len(rows)) == ("done", 4, 4) and "Is it safe?" in study.spec_json
+
+
+async def test_an_abandoned_review_ends_the_study(monkeypatch):
+    monkeypatch.setattr("app.panel.REVIEW_SECONDS", 0.01)
+    engine = make_engine("sqlite://")
+    sid = new_study(engine)
+
+    async def emit(e):
+        pass
+    run_ = StudyRun(sid, FakeLLM(results()), engine, emit)
+    await run_.run(pdf=None)
+    with Session(engine) as s:
+        assert s.get(Study, sid).status == "failed" and "approved" in s.get(Study, sid).error
+    assert not run_.waiting
+
+
+async def test_moderator_questions_carry_their_reason():
+    events = await run(FakeLLM(results()), (engine := make_engine("sqlite://")), new_study(engine))
+    questions = [e for e in events if e["type"] == "turn" and e["kind"] == "question"]
+    assert "why" not in questions[0] and [q["why"] for q in questions[1:]] == ["probe price"] * 2
+
+
+async def test_free_programs_are_not_asked_to_pay():
+    for free in (True, False):
+        llm, engine = FakeLLM(results()), make_engine("sqlite://")
+        sid = new_study(engine)
+
+        async def emit(e):
+            pass
+        await approving(StudyRun(sid, llm, engine, emit), is_free=free).run(pdf=None)
+        poll = next(c for c in llm.calls if c["schema"] is PersonaScore)["messages"][0]["content"][-1]["text"]
+        report = llm.calls[-1]["messages"][0]["content"][-1]["text"]
+        assert ("free to use" in poll) == free and ("pays $8/mo" in report) != free

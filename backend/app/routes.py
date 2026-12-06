@@ -13,8 +13,9 @@ from sse_starlette.sse import EventSourceResponse
 from app.db import DISCUSSION_KINDS, INTERVIEW_KINDS, PersonaRow, Study, TurnRow
 from app.llm import Meter
 from app.panel import StudyRun
+from app.quotes import check_quotes
 from app.report import interview
-from app.schemas import Persona, StudySpec
+from app.schemas import Persona, Review, StudySpec
 
 log = logging.getLogger(__name__)
 MAX_PDF_BYTES = 10 * 1024 * 1024
@@ -64,9 +65,14 @@ def require_token(request: Request) -> None:
 router = APIRouter(prefix="/api", dependencies=[Depends(require_token)])
 
 
+def active(state) -> int:
+    """Work in progress. A study waiting for a person's approval costs nothing, so it doesn't count."""
+    return len(state.tasks) - sum(run.waiting for run in state.runs.values())
+
+
 def spawn(state, coro) -> asyncio.Task:
     """Run work in the background, held in app state so it can't be garbage-collected mid-run."""
-    if len(state.tasks) >= MAX_ACTIVE:
+    if active(state) >= MAX_ACTIVE:
         coro.close()
         raise HTTPException(429, "Too much work in progress; try again when a study finishes")
     task = asyncio.create_task(coro)
@@ -99,7 +105,7 @@ async def create_study(
         if len(data) > MAX_PDF_BYTES or not data.startswith(b"%PDF"):
             raise HTTPException(422, "Attachment must be a PDF under 10 MB")
     state = request.app.state
-    if len(state.tasks) >= MAX_ACTIVE:  # check before creating the row
+    if active(state) >= MAX_ACTIVE:  # check before creating the row
         raise HTTPException(429, "Too much work in progress; try again when a study finishes")
     llm = state.llm_factory(Meter(state.settings.budget_usd))
     with Session(state.engine) as s:
@@ -109,10 +115,23 @@ async def create_study(
         study_id = study.id
 
     channel = state.channels[study_id] = Channel()
-    task = spawn(state, StudyRun(study_id, llm, state.engine, channel.publish).run(pdf=data))
+    run = state.runs[study_id] = StudyRun(study_id, llm, state.engine, channel.publish)
+    task = spawn(state, run.run(pdf=data))
+    task.add_done_callback(lambda _: state.runs.pop(study_id, None))
     # Once the run ends the DB holds the final state; later viewers get a snapshot, not a replay.
     task.add_done_callback(lambda _: state.channels.pop(study_id, None))
     return {"id": study_id}
+
+
+@router.post("/studies/{study_id}/approve", status_code=204)
+async def approve(study_id: int, review: Review, request: Request):
+    state = request.app.state
+    run = state.runs.get(study_id)
+    if run is None or not run.waiting:
+        raise HTTPException(409, "This study isn't waiting for approval")
+    if active(state) >= MAX_ACTIVE:
+        raise HTTPException(429, "Too much work in progress; try again when a study finishes")
+    run.approve(review)
 
 
 @router.get("/studies")
@@ -132,6 +151,8 @@ def get_study(study_id: int, request: Request):
     for t in turns:
         if t.kind in INTERVIEW_KINDS:
             interviews.setdefault(str(t.persona_idx), []).append({"kind": t.kind, "text": t.text})
+    said = [(personas[t.persona_idx].name, v) for t in turns if t.kind in ("answer", "score")
+            for v in t.out().values() if isinstance(v, str)]
     return {
         **study.model_dump(exclude={"spec_json"}),
         "spec": json.loads(study.spec_json) if study.spec_json else None,
@@ -140,6 +161,7 @@ def get_study(study_id: int, request: Request):
         "scores": [t.out() for t in turns if t.kind == "score"],
         "highlights": [t.out() for t in turns if t.kind == "highlight"],
         "interviews": interviews,
+        "quotes": check_quotes(study.report_md or "", said),
     }
 
 

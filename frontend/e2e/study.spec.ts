@@ -24,7 +24,7 @@ const running = [
   { type: 'phase', phase: 'panel' },
   { type: 'personas', personas },
   { type: 'phase', phase: 'reactions' },
-  { type: 'turn', round: 0, persona: null, kind: 'question', text: 'First reactions?' },
+  { type: 'turn', round: 0, persona: null, kind: 'question', text: 'First reactions?', why: 'Start broad' },
   ...answers,
   { type: 'highlights', items: highlights },
   { type: 'phase', phase: 'rounds', round: 1 },
@@ -38,7 +38,8 @@ const finished = [
     { persona: 0, purchase_intent: 2, willingness_to_pay: '$5', top_driver: '', top_objection: 'price', objection_type: 'price', quote: '' },
     { persona: 1, purchase_intent: 4, willingness_to_pay: '$12', top_driver: '', top_objection: 'trust', objection_type: 'trust', quote: '' }] },
   { type: 'phase', phase: 'report' },
-  { type: 'report', markdown: '## Executive summary\nPrice is the main barrier.' },
+  { type: 'report', markdown: '## Executive summary\nPrice is the main barrier.',
+    quotes: [{ quote: '$12 is a lot on a stipend', said_by: 'Priya Patel' }, { quote: 'nobody ever said this', said_by: null }] },
   { type: 'status', status: 'done' },
   { type: 'cost', usd: 0.84 },
   { type: 'end' },
@@ -59,6 +60,7 @@ test('live room: progress, who is speaking, highlights, mood and the game', asyn
   await expect(page.getByText('Discussion, round 1 of 2')).toBeVisible()
   await expect(page.getByRole('region', { name: 'Speaking now' })).toContainText('Liam Chen')
   await expect(page.getByRole('region', { name: 'Speaking now' })).toContainText('free tier for students')
+  await expect(page.getByRole('region', { name: 'Speaking now' })).toContainText('Why this question: Start broad')
   await expect(page).toHaveTitle(/Discussion, round 1 of 2 · MealMate/)
 
   const board = page.getByRole('region', { name: "What they're saying" })
@@ -76,6 +78,26 @@ test('live room: progress, who is speaking, highlights, mood and the game', asyn
   await expect(page.getByRole('radio', { name: '3', exact: true })).toBeChecked()
   await expect(page.getByLabel('Toughest critic')).toHaveValue('0')
   await expect(page.getByRole('radio', { name: 'The price' })).toBeChecked()
+})
+
+test('review gate: edit the plan, remove a panelist, approve', async ({ page }) => {
+  const five = [...personas, persona('Zed Extra', 'neutral')]
+  await page.setViewportSize({ width: 390, height: 844 })
+  await serve(page, [...running.slice(0, 3), { type: 'personas', personas: five }, { type: 'status', status: 'review' }])
+  let sent: any = null
+  await page.route('**/api/studies/1/approve', route => { sent = route.request().postDataJSON(); return route.fulfill({ status: 204 }) })
+  await page.goto('/studies/1')
+  await expect(page).toHaveTitle(/Waiting for your review/)
+  await page.getByLabel('What the moderator should find out').fill('Is it safe?\n\nIs it worth it?')
+  await page.getByLabel(/free to use/).check()
+  await page.getByRole('button', { name: 'Remove Zed Extra' }).click()
+  await expect(page.getByRole('button', { name: 'Remove Priya Patel' })).toBeDisabled()
+  await page.getByText('Priya Patel, 27').click()
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Priya P.')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.getByRole('button', { name: 'Approve and start discussion' }).click()
+  await expect.poll(() => sent).toMatchObject({ is_free: true, summary: spec.summary, research_questions: ['Is it safe?', 'Is it worth it?'] })
+  expect(sent.personas.map((p: any) => p.name)).toEqual(['Priya P.', 'Marcus Vance', 'Liam Chen', 'Ana Ruiz'])
 })
 
 test('live room fits a phone screen', async ({ page }) => {
@@ -101,6 +123,8 @@ test('finished study: reveal, highlighted words, report and interview', async ({
   await expect(page.getByTestId('status')).toHaveText('done · $0.84')
   await expect(page.getByText('You read the room: 2 of 3')).toBeVisible()  // average missed (mean 3), critic and complaint right
   await expect(page.getByText('Price is the main barrier.')).toBeVisible()
+  await expect(page.getByTestId('quote-check')).toContainText('1 of 2 found')
+  await expect(page.getByText('“nobody ever said this”')).toBeVisible()
   await expect(page).toHaveTitle(/Report ready · MealMate/)
   await expect(page.getByRole('button', { name: 'Download PDF' })).toBeVisible()
   await expect(page.locator('article img')).toHaveCount(0)  // model output can't load remote images

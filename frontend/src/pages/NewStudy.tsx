@@ -41,6 +41,7 @@ export default function NewStudy() {
           <textarea ref={brief} name="brief" required minLength={20} maxLength={20000} rows={7} className={field}
             placeholder="What it is, who it's for, the price, and what you want to learn." />
         </label>
+        <p className="-mt-3 max-w-[60ch] text-sm text-zinc-500">Don't enter confidential or personal information. On the free plan, Google may use what you type to improve its products.</p>
         <button type="button" className="-mt-2 inline-flex min-h-11 items-center text-sm font-medium text-zinc-600 underline underline-offset-4 hover:text-zinc-900"
           onClick={() => { if (brief.current) brief.current.value = EXAMPLE }}>Use an example</button>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">

@@ -6,8 +6,9 @@ export type Persona = {
 export type Spec = {
   product_name: string; summary: string; target_audience: string
   research_questions: string[]; segments: string[]
+  is_free?: boolean  // missing on older studies
 }
-export type Turn = { round: number; persona: number | null; kind: 'question' | 'answer'; text: string }
+export type Turn = { round: number; persona: number | null; kind: 'question' | 'answer'; text: string; why?: string }
 export type ObjectionType = 'price' | 'trust' | 'no_need' | 'hassle' | 'other'
 export type Score = {
   persona: number; purchase_intent: number; willingness_to_pay: string
@@ -17,14 +18,16 @@ export type Score = {
 /** A point worth a founder's attention; `quote` is the exact words the panelist said. */
 export type Highlight = { persona: number; round: number; kind: 'good' | 'bad' | 'idea'; label: string; quote: string }
 export type Phase = 'brief' | 'panel' | 'reactions' | 'rounds' | 'vote' | 'report' | 'done'
-export type Status = 'pending' | 'running' | 'done' | 'failed'
+export type Status = 'pending' | 'running' | 'review' | 'done' | 'failed'
 export type StudySummary = { id: number; created_at: string; status: Status; cost_usd: number; product_name: string | null }
 export type StudyDetail = {
   id: number; status: Status; error: string | null; cost_usd: number; report_md: string | null
   panel_size: number; rounds: number; created_at: string
   spec: Spec | null; personas: Persona[]; scores: Score[]; turns: Turn[]; highlights: Highlight[]
-  interviews: Record<string, { kind: string; text: string }[]>
+  interviews: Record<string, { kind: string; text: string }[]>; quotes: Quote[]
 }
+/** A quote in the report and who said it word for word; null = nobody did. */
+export type Quote = { quote: string; said_by: string | null }
 export type StudyEvent = { type: string; [key: string]: unknown }
 
 const authHeaders = (): Record<string, string> => {
@@ -51,6 +54,9 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
 
 export const createStudy = async (form: FormData): Promise<number> =>
   (await (await request('/api/studies', { method: 'POST', body: form })).json()).id
+
+export const approveStudy = (id: number, review: Pick<Spec, 'summary' | 'research_questions'> & { is_free: boolean; personas: Persona[] }) =>
+  request(`/api/studies/${id}/approve`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(review) })
 
 export const listStudies = async (): Promise<StudySummary[]> => (await request('/api/studies')).json()
 

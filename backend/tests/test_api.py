@@ -20,9 +20,25 @@ def make_client(token=None):
     return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t", headers=headers)
 
 
+def review_of(study):
+    return {"summary": study["spec"]["summary"], "research_questions": study["spec"]["research_questions"],
+            "is_free": False, "personas": study["personas"]}
+
+
+async def wait_review(client, sid):
+    for _ in range(200):
+        study = (await client.get(f"/api/studies/{sid}")).json()
+        if study["status"] == "review":
+            return study
+        await asyncio.sleep(0.01)
+    raise AssertionError("study did not reach review")
+
+
 async def wait_done(client, sid):
     for _ in range(200):
         study = (await client.get(f"/api/studies/{sid}")).json()
+        if study["status"] == "review":
+            await client.post(f"/api/studies/{sid}/approve", json=review_of(study))
         if study["status"] in ("done", "failed"):
             return study
         await asyncio.sleep(0.01)
@@ -192,3 +208,55 @@ async def test_study_snapshot_includes_highlights():
         study = await wait_done(c, sid)
         assert study["highlights"][0]["label"] == "Wants a trial" and study["highlights"][0]["persona"] == 1
         assert study["panel_size"] == 4 and study["rounds"] == 1
+
+
+async def test_approve_validates_and_works_once():
+    async with make_client() as c:
+        sid = (await c.post("/api/studies", data={"brief": BRIEF, "panel_size": 4, "rounds": 1})).json()["id"]
+        review = review_of(await wait_review(c, sid))
+        url = f"/api/studies/{sid}/approve"
+        blank = [review["personas"][0] | {"name": " "}, *review["personas"][1:]]
+        huge = [review["personas"][0] | {"background": "x" * 2001}, *review["personas"][1:]]
+        twins = [review["personas"][0], *review["personas"][:3]]
+        for bad in ({"personas": review["personas"][:3]}, {"research_questions": []}, {"research_questions": [" "]},
+                    {"personas": blank}, {"personas": huge}, {"personas": twins}):
+            assert (await c.post(url, json=review | bad)).status_code == 422
+        assert (await c.post(url, json=review)).status_code == 204
+        assert (await c.post(url, json=review)).status_code == 409
+        assert (await wait_done(c, sid))["status"] == "done"
+        assert (await c.post("/api/studies/999/approve", json=review)).status_code == 409
+
+
+async def test_studies_waiting_for_review_do_not_block_new_ones(monkeypatch):
+    monkeypatch.setattr("app.routes.MAX_ACTIVE", 1)
+    async with make_client() as c:
+        for _ in range(2):
+            r = await c.post("/api/studies", data={"brief": BRIEF, "panel_size": 4, "rounds": 1})
+            assert r.status_code == 201
+            await wait_review(c, r.json()["id"])
+
+
+async def test_study_reports_which_quotes_are_real():
+    class Quoting(FakeLLM):
+        async def stream_text(self, *, effort, **kw):
+            await super().stream_text(effort=effort, **kw)
+            return 'P0 said "I\'d want to try it first." P1 said "this will change my life".' if effort == "high" else self.text
+    app = create_app(Settings(anthropic_api_key="k", db_url=new_db_url()), llm_factory=lambda m: Quoting(results()))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+        sid = (await c.post("/api/studies", data={"brief": BRIEF, "panel_size": 4, "rounds": 1})).json()["id"]
+        quotes = (await wait_done(c, sid))["quotes"]
+        assert [(q["quote"], bool(q["said_by"])) for q in quotes] == [
+            ("I'd want to try it first.", True), ("this will change my life", False)]
+
+
+def test_a_review_interrupted_by_a_restart_is_failed(tmp_path):
+    from sqlmodel import Session
+
+    from app.db import Study, make_engine
+    url = f"sqlite:///{tmp_path / 'f.db'}"
+    with Session(make_engine(url)) as s:
+        s.add(Study(brief=BRIEF, panel_size=4, rounds=1, status="review"))
+        s.commit()
+    app = create_app(Settings(anthropic_api_key="k", db_url=url), llm_factory=lambda m: None)
+    with Session(app.state.engine) as s:
+        assert s.get(Study, 1).status == "failed"
