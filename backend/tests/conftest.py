@@ -1,3 +1,4 @@
+import itertools
 import os
 from types import SimpleNamespace
 
@@ -40,6 +41,20 @@ class FakeLLM:
             if on_delta:
                 await on_delta(word + " ")
         return self.text
+
+
+_db_dir, _db_counter = [None], itertools.count()
+
+
+@pytest.fixture(autouse=True)
+def _db_dir_for_test(tmp_path):
+    _db_dir[0] = tmp_path
+
+
+def new_db_url() -> str:
+    """A throwaway database file. API tests need a real file: an in-memory database is one shared
+    connection, which the app's threadpool readers and its event-loop writers would corrupt."""
+    return f"sqlite:///{(_db_dir[0] / f'test{next(_db_counter)}.db').as_posix()}"
 
 
 @pytest.fixture

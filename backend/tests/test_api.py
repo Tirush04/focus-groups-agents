@@ -6,14 +6,14 @@ import pytest
 
 from app.config import Settings
 from app.main import create_app
-from tests.conftest import FakeLLM
+from tests.conftest import FakeLLM, new_db_url
 from tests.test_panel import results
 
 BRIEF = "An AI meal-planning app for grad students, $12 per month, plans + grocery lists."
 
 
 def make_client(token=None):
-    settings = Settings(anthropic_api_key="k", db_url="sqlite://", app_token=token)
+    settings = Settings(anthropic_api_key="k", db_url=new_db_url(), app_token=token)
     llm = FakeLLM(results())
     app = create_app(settings, llm_factory=lambda meter: llm)
     headers = {"Authorization": f"Bearer {token}"} if token else {}
@@ -92,7 +92,7 @@ async def test_unknown_study_is_404():
 
 
 async def test_chat_error_is_visible_and_not_stored():
-    settings = Settings(anthropic_api_key="k", db_url="sqlite://")
+    settings = Settings(anthropic_api_key="k", db_url=new_db_url())
 
     class FailsOnChat(FakeLLM):
         async def stream_text(self, *, system, **kw):
@@ -177,10 +177,18 @@ async def test_concurrency_cap_returns_429(monkeypatch):
 
 
 async def test_interviews_share_the_study_budget():
-    settings = Settings(anthropic_api_key="k", db_url="sqlite://", budget_usd=0.0)
+    settings = Settings(anthropic_api_key="k", db_url=new_db_url(), budget_usd=0.0)
     app = create_app(settings, llm_factory=lambda meter: FakeLLM(results()))
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
         sid = (await c.post("/api/studies", data={"brief": BRIEF, "panel_size": 4, "rounds": 1})).json()["id"]
         await wait_done(c, sid)
         r = await c.post(f"/api/studies/{sid}/personas/0/chat", json={"message": "hi"})
         assert r.status_code == 402
+
+
+async def test_study_snapshot_includes_highlights():
+    async with make_client() as c:
+        sid = (await c.post("/api/studies", data={"brief": BRIEF, "panel_size": 4, "rounds": 1})).json()["id"]
+        study = await wait_done(c, sid)
+        assert study["highlights"][0]["label"] == "Wants a trial" and study["highlights"][0]["persona"] == 1
+        assert study["panel_size"] == 4 and study["rounds"] == 1

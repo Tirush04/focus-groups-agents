@@ -46,3 +46,12 @@ real consumers — say so once, briefly, in the caveats). Write in Markdown with
 
 Ground every claim in the transcript. Quote participants verbatim and attribute them as
 "— Name (round N)". Use the exit-poll numbers exactly as given; do not recompute them."""
+
+HIGHLIGHTS = """You read answers from a market-research focus group and pull out the points a founder most
+needs to see. For each point give:
+- kind: good (a strength or a reason to buy), bad (a weakness, worry or reason not to buy) or idea (a concrete
+  suggestion for what the product could be, add or change).
+- label: 2-5 plain words naming the point from the founder's side, e.g. "Price feels high".
+- quote: 5-20 words copied EXACTLY from that panelist's answer. Never paraphrase or join separate sentences.
+- persona: the number in brackets before the panelist's name.
+Give at most two highlights per answer and skip vague remarks. Prefer the sharpest, most specific points."""

@@ -3,12 +3,13 @@ from sqlmodel import Session, select
 from app.db import Study, TurnRow, make_engine
 from app.llm import BudgetExceeded
 from app.panel import StudyRun
-from app.schemas import ModeratorMove, PersonaPanel, PersonaScore, StudySpec
+from app.schemas import Highlight, HighlightBatch, ModeratorMove, PersonaPanel, PersonaScore, StudySpec
 from tests.conftest import FakeLLM
 from tests.test_study import SPEC, persona
 
 SCORE = PersonaScore(purchase_intent=4, willingness_to_pay="$8/mo", top_driver="saves time",
-                     top_objection="price", quote="I'd try it.")
+                     top_objection="price", objection_type="price", quote="I'd try it.")
+HIGHLIGHT = Highlight(persona=1, kind="bad", label="Wants a trial", quote="I'd want to try it first")
 
 
 def results(n=4, move_indexes=(0, 2, 9, 2)):
@@ -18,6 +19,7 @@ def results(n=4, move_indexes=(0, 2, 9, 2)):
         ModeratorMove: ModeratorMove(question="What would make you pay?",
                                      persona_indexes=list(move_indexes), rationale="probe price"),
         PersonaScore: SCORE,
+        HighlightBatch: HighlightBatch(highlights=[HIGHLIGHT]),
     }
 
 
@@ -155,3 +157,70 @@ async def test_scores_are_not_broadcast_as_turns_and_carry_their_persona():
     assert all(e["kind"] in ("question", "answer") for e in events if e["type"] == "turn")
     scores = next(e for e in events if e["type"] == "scores")["scores"]
     assert [s["persona"] for s in scores] == [0, 1, 2, 3]
+
+
+async def test_progress_events_tell_the_screen_where_the_study_is():
+    engine = make_engine("sqlite://")
+    events = await run(FakeLLM(results()), engine, new_study(engine))
+    phases = [(e["phase"], e.get("round")) for e in events if e["type"] == "phase"]
+    assert phases == [("panel", None), ("reactions", None), ("rounds", 1), ("rounds", 2),
+                      ("vote", None), ("report", None)]
+    running = next(e for e in events if e["type"] == "status" and e["status"] == "running")
+    assert running["panel_size"] == 4 and running["rounds"] == 2 and isinstance(running["started_ms"], int)
+    assert [e["count"] for e in events if e["type"] == "polled"] == [1, 2, 3, 4]
+
+
+async def test_first_reactions_appear_as_each_panelist_finishes():
+    import asyncio
+
+    class SlowFirst(FakeLLM):
+        slowed = False
+
+        async def stream_text(self, *, system, **kw):
+            if system.startswith("You are P0,") and not self.slowed:
+                self.slowed = True
+                await asyncio.sleep(0.2)
+            return await super().stream_text(system=system, **kw)
+
+    engine = make_engine("sqlite://")
+    events = await run(SlowFirst(results()), engine, new_study(engine))
+    first_round = [e["persona"] for e in events
+                   if e["type"] == "turn" and e["round"] == 0 and e["kind"] == "answer"]
+    assert sorted(first_round) == [0, 1, 2, 3] and first_round[-1] == 0  # the slow one lands last
+
+
+async def test_highlights_are_saved_broadcast_and_returned_with_the_study():
+    engine = make_engine("sqlite://")
+    sid = new_study(engine)
+    events = await run(FakeLLM(results()), engine, sid)
+    sent = [i for e in events if e["type"] == "highlights" for i in e["items"]]
+    assert sent and sent[0] == {"persona": 1, "round": 0, "kind": "bad", "label": "Wants a trial",
+                                "quote": "I'd want to try it first"}
+    with Session(engine) as s:
+        rows = s.exec(select(TurnRow).where(TurnRow.study_id == sid, TurnRow.kind == "highlight")).all()
+    assert len(rows) == len(sent) and rows[0].out() == sent[0]
+
+
+async def test_a_failing_highlight_call_never_breaks_the_study():
+    r = results()
+    del r[HighlightBatch]  # the fake raises KeyError on that call
+    engine = make_engine("sqlite://")
+    sid = new_study(engine)
+    events = await run(FakeLLM(r), engine, sid)
+    with Session(engine) as s:
+        assert s.get(Study, sid).status == "done"
+    assert not [e for e in events if e["type"] == "highlights"] and events[-1]["type"] == "end"
+
+
+async def test_slow_highlights_are_cancelled_so_nothing_is_sent_after_end():
+    import asyncio
+
+    class SlowHighlights(FakeLLM):
+        async def parse(self, schema, **kw):
+            if schema is HighlightBatch:
+                await asyncio.sleep(30)
+            return await super().parse(schema, **kw)
+
+    engine = make_engine("sqlite://")
+    events = await asyncio.wait_for(run(SlowHighlights(results()), engine, new_study(engine)), timeout=5)
+    assert events[-1]["type"] == "end" and not [e for e in events if e["type"] == "highlights"]

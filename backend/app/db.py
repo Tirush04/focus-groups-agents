@@ -33,7 +33,7 @@ class TurnRow(SQLModel, table=True):
     study_id: int = Field(foreign_key="study.id", index=True)
     round: int
     persona_idx: int | None = None  # None = moderator
-    kind: str  # DISCUSSION_KINDS | "score" | INTERVIEW_KINDS
+    kind: str  # DISCUSSION_KINDS | "score" | "highlight" | INTERVIEW_KINDS
     text: str
     data_json: str | None = None
 
@@ -41,6 +41,8 @@ class TurnRow(SQLModel, table=True):
         """The one wire format for a turn (live events and snapshots)."""
         if self.kind == "score":
             return json.loads(self.data_json) | {"persona": self.persona_idx}
+        if self.kind == "highlight":  # data_json holds kind + label; text holds the exact quote
+            return json.loads(self.data_json) | {"persona": self.persona_idx, "round": self.round, "quote": self.text}
         return {"round": self.round, "persona": self.persona_idx, "kind": self.kind, "text": self.text}
 
 

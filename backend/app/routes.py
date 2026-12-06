@@ -138,6 +138,7 @@ def get_study(study_id: int, request: Request):
         "personas": [p.model_dump() for p in personas],
         "turns": [t.out() for t in turns if t.kind in DISCUSSION_KINDS],
         "scores": [t.out() for t in turns if t.kind == "score"],
+        "highlights": [t.out() for t in turns if t.kind == "highlight"],
         "interviews": interviews,
     }
 

@@ -39,4 +39,18 @@ class PersonaScore(BaseModel):
     willingness_to_pay: str
     top_driver: str
     top_objection: str
+    objection_type: Literal["price", "trust", "no_need", "hassle", "other"] = Field(
+        description="Which kind of objection top_objection is: price; trust (doubt it works or is safe); "
+                    "no_need (don't need it); hassle (too much effort, one more thing to manage); other.")
     quote: str = Field(description="One sentence that sums up your view, in your own voice.")
+
+
+class Highlight(BaseModel):
+    persona: int = Field(description="The number in brackets before the panelist's name.")
+    kind: Literal["good", "bad", "idea"]
+    label: str = Field(description="2-5 plain words naming the point, from the founder's side.")
+    quote: str = Field(description="5-20 words copied exactly from that panelist's answer.")
+
+
+class HighlightBatch(BaseModel):
+    highlights: list[Highlight]
