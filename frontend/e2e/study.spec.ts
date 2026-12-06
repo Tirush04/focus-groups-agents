@@ -94,7 +94,7 @@ test('finished study: reveal, highlighted words, report and interview', async ({
   }))
 
   await page.goto('/')
-  await page.getByPlaceholder(/Product, ad or idea/).fill('An AI meal-planning app for grad students at $12/month.')
+  await page.getByPlaceholder(/What it is, who it.s for/).fill('An AI meal-planning app for grad students at $12/month.')
   await page.getByRole('button', { name: 'Run focus group' }).click()
 
   await expect(page).toHaveURL(/\/studies\/1$/)
@@ -118,7 +118,7 @@ test('shows a validation error from the API', async ({ page }) => {
     ? route.fulfill({ status: 422, json: { detail: 'Attachment must be a PDF under 10 MB' } })
     : route.fulfill({ json: [] }))
   await page.goto('/')
-  await page.getByPlaceholder(/Product, ad or idea/).fill('An AI meal-planning app for grad students at $12/month.')
+  await page.getByPlaceholder(/What it is, who it.s for/).fill('An AI meal-planning app for grad students at $12/month.')
   await page.getByRole('button', { name: 'Run focus group' }).click()
   await expect(page.getByRole('alert')).toHaveText('Attachment must be a PDF under 10 MB')
 })

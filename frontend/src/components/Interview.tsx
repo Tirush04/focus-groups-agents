@@ -33,25 +33,25 @@ export default function Interview({ studyId, personas, initial }:
   }
 
   return (
-    <section className="space-y-4 rounded-lg border border-stone-200 bg-white p-6">
-      <h2 className="text-lg font-semibold">Interview a panelist</h2>
+    <section className="space-y-4 rounded-2xl border border-zinc-200 bg-white p-6 shadow-soft">
+      <h2 className="text-xl font-semibold tracking-tight">Interview a panelist</h2>
       <div className="flex flex-wrap gap-2">
         {personas.map((p, i) => (
           <button key={p.name} onClick={() => setIdx(i)}
-            className={`rounded-full px-3 py-1 text-sm ${i === idx ? 'bg-stone-900 text-white' : 'bg-stone-100'}`}>{p.name}</button>
+            aria-pressed={i === idx} className={`min-h-11 rounded-full px-4 text-sm transition-transform active:scale-[0.98] ${i === idx ? 'bg-zinc-900 text-white' : 'bg-zinc-100 hover:bg-zinc-200'}`}>{p.name}</button>
         ))}
       </div>
       <div className="space-y-2">
         {thread.map((m, i) => (
-          <p key={i} className={m.kind === 'interview_q' ? 'text-right text-stone-600' : 'rounded-md bg-stone-50 p-3'}>
+          <p key={i} className={m.kind === 'interview_q' ? 'text-right text-zinc-600' : 'rounded-lg bg-zinc-50 p-3'}>
             {m.kind === 'interview_a' && <b>{personas[idx]?.name}: </b>}{m.text || '…'}
           </p>
         ))}
       </div>
       <form onSubmit={send} className="flex gap-2">
         <input name="message" maxLength={2000} placeholder={`Ask ${personas[idx]?.name ?? ''} a follow-up…`}
-          className="flex-1 rounded-md border border-stone-300 px-3 py-2" />
-        <button disabled={busy} className="rounded-md bg-stone-900 px-4 py-2 text-white disabled:opacity-50">Ask</button>
+          className="min-h-11 min-w-0 flex-1 rounded-lg border border-zinc-300 px-3" />
+        <button disabled={busy} className="min-h-11 rounded-lg bg-zinc-900 px-5 font-medium text-white transition-transform hover:bg-zinc-800 active:scale-[0.98] disabled:opacity-50">Ask</button>
       </form>
     </section>
   )

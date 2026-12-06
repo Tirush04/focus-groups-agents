@@ -1,9 +1,13 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { createStudy, listStudies, type StudySummary } from '../api'
 
+const EXAMPLE = 'A reusable water bottle with a built-in filter for college students, $35. We want to learn whether students would switch from bottled water, what would make them trust the filter, and what would stop them from buying.'
+const field = 'mt-1.5 block min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2.5 transition-colors hover:border-zinc-400'
+
 export default function NewStudy() {
   const navigate = useNavigate()
+  const brief = useRef<HTMLTextAreaElement>(null)
   const [studies, setStudies] = useState<StudySummary[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -25,42 +29,46 @@ export default function NewStudy() {
     }
   }
 
-  const field = 'mt-1 block w-full rounded-md border border-stone-300 bg-white px-3 py-2'
   return (
-    <div className="grid gap-10 md:grid-cols-[2fr_1fr]">
-      <form onSubmit={submit} className="space-y-5">
-        <h1 className="text-2xl font-semibold">New focus group</h1>
+    <div className="grid gap-12 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <form onSubmit={submit} className="space-y-6">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight">Test an idea on a panel</h1>
+          <p className="mt-2 max-w-[60ch] text-zinc-600">Describe your product, ad or idea. A panel of AI personas reacts while you watch, then you get a report and can interview anyone on it.</p>
+        </div>
         <label className="block">
           <span className="font-medium">What should the panel react to?</span>
-          <textarea name="brief" required minLength={20} maxLength={20000} rows={8} className={field}
-            placeholder="Product, ad or idea — what it is, who it's for, price, and what you want to learn." />
+          <textarea ref={brief} name="brief" required minLength={20} maxLength={20000} rows={7} className={field}
+            placeholder="What it is, who it's for, the price, and what you want to learn." />
         </label>
-        <div className="grid grid-cols-3 gap-4">
+        <button type="button" className="-mt-2 inline-flex min-h-11 items-center text-sm font-medium text-zinc-600 underline underline-offset-4 hover:text-zinc-900"
+          onClick={() => { if (brief.current) brief.current.value = EXAMPLE }}>Use an example</button>
+        <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
           <label className="block"><span className="font-medium">Panelists</span>
             <input name="panel_size" type="number" min={4} max={12} defaultValue={8} className={field} /></label>
           <label className="block"><span className="font-medium">Rounds</span>
             <input name="rounds" type="number" min={1} max={5} defaultValue={3} className={field} /></label>
-          <label className="block"><span className="font-medium">PDF (optional)</span>
-            <input name="pdf" type="file" accept="application/pdf" className="mt-2 block w-full text-sm" /></label>
+          <label className="col-span-2 block sm:col-span-1"><span className="font-medium">PDF (optional)</span>
+            <input name="pdf" type="file" accept="application/pdf" className="mt-3 block w-full text-sm" /></label>
         </div>
-        {error && <p role="alert" className="text-red-700">{error}</p>}
-        <button disabled={busy} className="rounded-md bg-stone-900 px-5 py-2.5 font-medium text-white disabled:opacity-50">
+        {error && <p role="alert" className="text-rose-800">{error}</p>}
+        <button disabled={busy} className="min-h-11 rounded-lg bg-zinc-900 px-6 font-medium text-white transition-transform hover:bg-zinc-800 active:scale-[0.98] disabled:opacity-50">
           {busy ? 'Starting…' : 'Run focus group'}
         </button>
-        <p className="text-sm text-stone-500">Panelists are AI personas. Use the results to sharpen hypotheses, not as a substitute for real customers.</p>
+        <p className="max-w-[60ch] text-sm text-zinc-500">Panelists are AI personas. Use the results to sharpen hypotheses, not as a substitute for real customers.</p>
       </form>
       <aside>
-        <h2 className="mb-3 font-semibold">Past studies</h2>
-        <ul className="space-y-2">
+        <h2 className="mb-3 text-sm font-medium uppercase tracking-wide text-zinc-500">Past studies</h2>
+        <ul className="divide-y divide-zinc-200 border-y border-zinc-200">
           {studies.map(s => (
             <li key={s.id}>
-              <Link to={`/studies/${s.id}`} className="block rounded-md border border-stone-200 bg-white px-3 py-2 hover:border-stone-400">
-                <div className="font-medium">{s.product_name ?? `Study #${s.id}`}</div>
-                <div className="text-xs text-stone-500">{s.status} · ${s.cost_usd.toFixed(2)}</div>
+              <Link to={`/studies/${s.id}`} className="flex min-h-11 items-baseline justify-between gap-3 py-3 transition-colors hover:text-zinc-600">
+                <span className="font-medium">{s.product_name ?? `Study #${s.id}`}</span>
+                <span className="text-xs text-zinc-500">{s.status}</span>
               </Link>
             </li>
           ))}
-          {!studies.length && <li className="text-sm text-stone-500">{listError || 'None yet.'}</li>}
+          {!studies.length && <li className="py-3 text-sm text-zinc-500">{listError || 'None yet. Your studies will be saved here.'}</li>}
         </ul>
       </aside>
     </div>
