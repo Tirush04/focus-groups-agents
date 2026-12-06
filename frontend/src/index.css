@@ -1,3 +1,35 @@
 @import "tailwindcss";
+@import "@fontsource-variable/geist";
 
-body { @apply bg-stone-50 text-stone-900 antialiased; }
+/* One system: Geist, zinc neutrals, a single dark accent. Green and red are reserved for good and bad
+   (always paired with words). Look rules follow taste-skill v1 (.claude/skills/taste-skill-v1). */
+@theme {
+  --font-sans: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
+  --shadow-soft: 0 12px 32px -16px rgb(24 24 27 / 0.12);
+}
+
+html { color-scheme: light; }
+body { @apply bg-zinc-50 font-sans text-zinc-900 antialiased; }
+
+:focus-visible { outline: 2px solid #18181b; outline-offset: 2px; }
+
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes soft-pulse {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+.pop-in { animation: pop-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.soft-pulse { animation: soft-pulse 1.6s ease-in-out infinite; }
+
+/* Words a highlight points at, inside the transcript. */
+mark.hl-good { background: #d1fae5; color: inherit; border-radius: 3px; padding: 0 2px; }
+mark.hl-bad { background: #ffe4e6; color: inherit; border-radius: 3px; padding: 0 2px; }
+mark.hl-idea { background: #e4e4e7; color: inherit; border-radius: 3px; padding: 0 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pop-in, .soft-pulse { animation: none; }
+  * { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+}
