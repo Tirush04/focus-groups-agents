@@ -39,6 +39,18 @@ The workflow idea (seed → personas → simulation → report → talk to agent
 [MiroFish](https://github.com/666ghj/MiroFish). None of its code is used; this is a small, focus-group-specific
 reimplementation on the Claude API.
 
+## The live room
+
+A study takes 1–5 minutes, so the screen is built to be worth watching instead of a spinner:
+
+- **Progress you can read:** six steps, the current one named ("Discussion, round 2 of 3", "Final vote, 5 of 8 in"), a timer, and the same line in the browser tab.
+- **Who is talking:** a live view of the panelist speaking now, or a rotating profile of each panelist (background, what they care about, how they buy) with Previous / Pause / Next.
+- **Good, bad, and "your app could be…":** points pulled from what panelists say, each with a short label and their own words. A mood meter shows the balance. The same words are highlighted in the transcript.
+- **Nothing is invented:** the model proposes highlights, then plain code keeps only quotes that appear word for word in that panelist's own answer.
+- **Call the room:** before the panel votes, guess the average score, the toughest critic and the biggest complaint. Afterwards you see how well you read your customers. Guesses survive a page reload.
+
+If a highlight call fails, the study carries on without it. The extra work is 5 small model calls per study.
+
 ## Quick start (local)
 
 Requirements: Python 3.12+, Node 20+, and **either** a free [Gemini API key](https://aistudio.google.com/api-keys)
@@ -128,3 +140,4 @@ event reducer (`src/studyState.ts`).
 - Workflow inspiration: [666ghj/MiroFish](https://github.com/666ghj/MiroFish) (AGPL-3.0, no code reused).
 - Engineering guidelines in `CLAUDE.md`: [multica-ai/andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) (MIT).
 - Claude Code skills in `.claude/skills/`: [obra/superpowers](https://github.com/obra/superpowers) (MIT).
+- Interface design rules: [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) (MIT; the v1 skill from its `taste-skill-classics` sibling repo is in `.claude/skills/taste-skill-v1`).
