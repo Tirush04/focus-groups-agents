@@ -29,11 +29,14 @@ class Settings(BaseSettings):
             raise ValueError("APP_TOKEN must be at least 16 characters (or unset to disable auth)")
         return v
 
-    @model_validator(mode="after")
-    def provider_is_configured(self) -> "Settings":
+    @property
+    def server_key(self) -> str | None:
+        """The server's own model key. None = a shared server, where every visitor brings their own."""
         key = self.gemini_api_key if self.provider == "gemini" else self.anthropic_api_key
-        if key is None:  # fail fast at startup instead of on the first study
-            raise ValueError(f"{self.provider.upper()}_API_KEY is required when PROVIDER={self.provider}")
+        return (key.get_secret_value().strip() or None) if key else None
+
+    @model_validator(mode="after")
+    def default_model(self) -> "Settings":
         self.model = self.model or DEFAULT_MODELS[self.provider]
         return self
 

@@ -30,9 +30,33 @@ export type StudyDetail = {
 export type Quote = { quote: string; said_by: string | null }
 export type StudyEvent = { type: string; [key: string]: unknown }
 
+// ---- The visitor's own model key. It stays in this browser and goes to our server only with requests that need it.
+export type Provider = 'gemini' | 'anthropic'
+export type ModelKey = { provider: Provider; key: string }
+export function loadKey(): ModelKey | null {
+  try { return JSON.parse(sessionStorage.getItem('model-key') ?? localStorage.getItem('model-key') ?? 'null') } catch { return null }
+}
+export function clearKey() { sessionStorage.removeItem('model-key'); localStorage.removeItem('model-key') }
+export function saveKey(k: ModelKey, remember: boolean) {
+  clearKey()
+  ;(remember ? localStorage : sessionStorage).setItem('model-key', JSON.stringify(k))
+}
+const keyHeaders = (k = loadKey()): Record<string, string> => (k ? { 'X-LLM-Provider': k.provider, 'X-LLM-Key': k.key } : {})
+export const checkKey = (k: ModelKey) => request('/api/key/check', { method: 'POST', headers: keyHeaders(k) })
+export const needsKey = async (): Promise<boolean> => !loadKey() && (await (await request('/api/config')).json()).needs_key
+
+/** A random id for this browser, so on a shared server people see only their own studies. */
+function visitorId(): string {
+  const saved = localStorage.getItem('visitor')
+  if (saved) return saved
+  const id = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2, '0')).join('')
+  localStorage.setItem('visitor', id)
+  return id
+}
+
 const authHeaders = (): Record<string, string> => {
   const token = localStorage.getItem('token')
-  return token ? { Authorization: `Bearer ${token}` } : {}
+  return { 'X-Visitor': visitorId(), ...(token && { Authorization: `Bearer ${token}` }) }
 }
 
 async function request(path: string, init: RequestInit = {}): Promise<Response> {
@@ -53,7 +77,7 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
 }
 
 export const createStudy = async (form: FormData): Promise<number> =>
-  (await (await request('/api/studies', { method: 'POST', body: form })).json()).id
+  (await (await request('/api/studies', { method: 'POST', body: form, headers: keyHeaders() })).json()).id
 
 export const approveStudy = (id: number, review: Pick<Spec, 'summary' | 'research_questions'> & { is_free: boolean; personas: Persona[] }) =>
   request(`/api/studies/${id}/approve`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(review) })
@@ -92,6 +116,6 @@ export async function streamEvents(id: number, onEvent: (e: StudyEvent) => void,
 
 export async function chat(id: number, idx: number, message: string, onChunk: (t: string) => void) {
   await readText(await request(`/api/studies/${id}/personas/${idx}/chat`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ message }),
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...keyHeaders() }, body: JSON.stringify({ message }),
   }), onChunk)
 }

@@ -86,7 +86,7 @@ nginx serves the UI and proxies `/api` with buffering off, so the live stream wo
 | Variable | Default | Notes |
 |---|---|---|
 | `PROVIDER` | `anthropic` | `gemini` (free tier) or `anthropic` (Claude) |
-| `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` | — | The key for the chosen provider. The app refuses to start without it |
+| `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` | — | The server's key for the chosen provider. Leave it empty to run a **shared server**: each visitor adds their own key in the app and sees only their own studies |
 | `MODEL` | per provider | `gemini-3.5-flash-lite` / `claude-opus-5-5`. Gemini's larger free models (e.g. `gemini-3.6-flash`) write richer personas but often stall on the free tier. Cheaper Claude: `claude-sonnet-5-5`, `claude-haiku-5-5` |
 | `BUDGET_USD` | `3.0` | Claude only: per-study spend cap, shared by the study and its interviews. When it's hit the study stops cleanly and is marked failed. Gemini assumes the free tier and isn't metered; on a paid Gemini key, set a spend limit in Google AI Studio |
 | `APP_TOKEN` | unset | When set (16+ characters, e.g. `openssl rand -hex 32`), every `/api` route except `/api/health` requires `Authorization: Bearer <token>` |
@@ -103,6 +103,7 @@ context stays a cached prefix.
 
 - **Spend:** each study has a hard budget, shared with its follow-up interviews, and at most 3 studies or interview
   replies run at once (HTTP 429 beyond that). Also set a monthly spend limit on your API key in the Anthropic Console.
+- **Visitors' keys:** a key entered in the app stays in that browser and is sent only to check it, start a study or interview a panelist. The server holds it in memory while that work runs and never saves or logs it. Serve a shared site over HTTPS only. A server that has its own key is private: everyone who can open it sees every study.
 - **Local use:** the backend refuses requests that browsers label cross-site, so a malicious page can't start paid
   studies against your local server. Docker publishes the UI on `127.0.0.1` only.
 - **Exposing it on a server:** set `APP_TOKEN`, and put a TLS-terminating proxy (e.g. Caddy) in front of port 8080,

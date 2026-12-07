@@ -224,7 +224,7 @@ async def test_approve_validates_and_works_once():
         assert (await c.post(url, json=review)).status_code == 204
         assert (await c.post(url, json=review)).status_code == 409
         assert (await wait_done(c, sid))["status"] == "done"
-        assert (await c.post("/api/studies/999/approve", json=review)).status_code == 409
+        assert (await c.post("/api/studies/999/approve", json=review)).status_code == 404
 
 
 async def test_studies_waiting_for_review_do_not_block_new_ones(monkeypatch):

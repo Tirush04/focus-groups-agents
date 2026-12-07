@@ -64,6 +64,10 @@ class LLM:
         if message.stop_reason == "max_tokens":
             raise LLMError("Response hit max_tokens before finishing.")
 
+    async def check(self) -> None:
+        """Raises if the key can't use the model. Costs nothing."""
+        await self.client.models.retrieve(self.model)
+
     async def parse(self, schema, *, system: str, messages: list, effort: str):
         message = await self.client.beta.messages.parse(
             **self._kwargs(system, messages, effort), output_format=schema)
@@ -133,6 +137,9 @@ class GeminiLLM:
                 if getattr(call, "streamed", False):
                     break
         raise LLMError(f"Gemini timed out ({self.timeout_s:.0f}s per attempt).")
+
+    async def check(self) -> None:
+        await self.client.aio.models.get(model=self.model)
 
     async def parse(self, schema, *, system: str, messages: list, effort: str):
         async def call():

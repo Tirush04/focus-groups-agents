@@ -8,9 +8,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlmodel import Session, select
 
-from app.config import Settings, get_settings
+from app.config import DEFAULT_MODELS, Settings, get_settings
 from app.db import Study, make_engine
-from app.llm import LLM, GeminiLLM
+from app.llm import LLM, GeminiLLM, Meter
 from app.routes import router
 
 
@@ -22,25 +22,30 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(entry)
 
 
-def make_llm_factory(settings: Settings):
-    """One shared API client; a fresh LLM (with its own budget meter) per study or interview."""
-    if settings.provider == "gemini":
+def make_llm(provider: str, key: str, model: str):
+    """One API client for one key; returns a factory giving each study or interview its own budget meter."""
+    if provider == "gemini":
         from google import genai
         from google.genai import types
 
         client = genai.Client(
-            api_key=settings.gemini_api_key.get_secret_value(),
+            api_key=key,
             # The free tier rate-limits bursts; back off and retry instead of failing the study.
             http_options=types.HttpOptions(retry_options=types.HttpRetryOptions(
                 attempts=6, initial_delay=2.0, max_delay=60.0, http_status_codes=[429, 500, 503])))
-        slots = asyncio.Semaphore(3)  # one limit for the whole server, not per study
-        return lambda meter: GeminiLLM(client, settings.model, slots)
+        slots = asyncio.Semaphore(3)  # one limit per key, not per study
+        return lambda meter: GeminiLLM(client, model, slots)
 
-    client = AsyncAnthropic(api_key=settings.anthropic_api_key.get_secret_value())
-    return lambda meter: LLM(client, settings.model, meter)
+    client = AsyncAnthropic(api_key=key)
+    return lambda meter: LLM(client, model, meter)
 
 
-def create_app(settings: Settings | None = None, llm_factory=None) -> FastAPI:
+def make_user_llm(provider: str, key: str, meter: Meter):
+    """A model call on a visitor's own key, which lives only as long as the work it was sent for."""
+    return make_llm(provider, key, DEFAULT_MODELS[provider])(meter)
+
+
+def create_app(settings: Settings | None = None, llm_factory=None, user_llm=make_user_llm) -> FastAPI:
     settings = settings or get_settings()
     handler = logging.StreamHandler()
     handler.setFormatter(JsonFormatter())
@@ -53,11 +58,12 @@ def create_app(settings: Settings | None = None, llm_factory=None) -> FastAPI:
             s.add(study)
         s.commit()
 
-    if llm_factory is None:
-        llm_factory = make_llm_factory(settings)
+    if llm_factory is None and settings.server_key:
+        llm_factory = make_llm(settings.provider, settings.server_key, settings.model)
 
     app = FastAPI(title="Focus Groups Agents", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings, app.state.engine, app.state.llm_factory = settings, engine, llm_factory
+    app.state.user_llm = user_llm
     app.state.channels, app.state.runs, app.state.tasks = {}, {}, set()
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"],
                        allow_headers=["*"])

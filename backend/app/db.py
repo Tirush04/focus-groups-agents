@@ -1,6 +1,7 @@
 import json
 from datetime import UTC, datetime
 
+from sqlalchemy import inspect, text
 from sqlalchemy.pool import StaticPool
 from sqlmodel import Field, SQLModel, create_engine
 
@@ -19,6 +20,7 @@ class Study(SQLModel, table=True):
     spec_json: str | None = None
     cost_usd: float = 0.0
     report_md: str | None = None
+    owner: str = ""  # hash of the visitor's id on a shared server; empty on a private one
 
 
 class PersonaRow(SQLModel, table=True):
@@ -54,4 +56,7 @@ def make_engine(url: str):
         poolclass=StaticPool if url == "sqlite://" else None,  # in-memory: one shared connection
     )
     SQLModel.metadata.create_all(engine)
+    if "owner" not in {c["name"] for c in inspect(engine).get_columns("study")}:  # made before shared servers
+        with engine.begin() as db:
+            db.execute(text("ALTER TABLE study ADD COLUMN owner VARCHAR NOT NULL DEFAULT ''"))
     return engine

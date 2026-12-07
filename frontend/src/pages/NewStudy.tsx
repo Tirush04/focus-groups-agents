@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { createStudy, listStudies, type StudySummary } from '../api'
+import { createStudy, listStudies, needsKey, type StudySummary } from '../api'
 
 const EXAMPLE = 'A reusable water bottle with a built-in filter for college students, $35. We want to learn whether students would switch from bottled water, what would make them trust the filter, and what would stop them from buying.'
 const field = 'mt-1.5 block min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2.5 transition-colors hover:border-zinc-400'
@@ -11,9 +11,12 @@ export default function NewStudy() {
   const [studies, setStudies] = useState<StudySummary[]>([])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [keyMissing, setKeyMissing] = useState(false)
   const [listError, setListError] = useState('')
 
   useEffect(() => { listStudies().then(setStudies).catch(e => setListError(`Couldn't load past studies: ${e.message}`)) }, [])
+
+  useEffect(() => { needsKey().then(setKeyMissing).catch(() => {}) }, [])
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -36,6 +39,7 @@ export default function NewStudy() {
           <h1 className="text-3xl font-semibold tracking-tight">Test an idea on a panel</h1>
           <p className="mt-2 max-w-[60ch] text-zinc-600">Describe your product, ad or idea. A panel of AI personas reacts while you watch, then you get a report and can interview anyone on it.</p>
         </div>
+        {keyMissing && <p className="rounded-lg border border-zinc-300 bg-white p-4 text-sm">To run a study, first <Link to="/key" className="font-medium underline underline-offset-4">add your API key</Link>. A Gemini key is free and takes about a minute.</p>}
         <label className="block">
           <span className="font-medium">What should the panel react to?</span>
           <textarea ref={brief} name="brief" required minLength={20} maxLength={20000} rows={7} className={field}
@@ -53,7 +57,7 @@ export default function NewStudy() {
             <input name="pdf" type="file" accept="application/pdf" className="mt-3 block w-full text-sm" /></label>
         </div>
         {error && <p role="alert" className="text-rose-800">{error}</p>}
-        <button disabled={busy} className="min-h-11 rounded-lg bg-zinc-900 px-6 font-medium text-white transition-transform hover:bg-zinc-800 active:scale-[0.98] disabled:opacity-50">
+        <button disabled={busy || keyMissing} className="min-h-11 rounded-lg bg-zinc-900 px-6 font-medium text-white transition-transform hover:bg-zinc-800 active:scale-[0.98] disabled:opacity-50">
           {busy ? 'Starting…' : 'Run focus group'}
         </button>
         <p className="max-w-[60ch] text-sm text-zinc-500">Panelists are AI personas. Use the results to sharpen hypotheses, not as a substitute for real customers.</p>

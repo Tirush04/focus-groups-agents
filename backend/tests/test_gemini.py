@@ -98,12 +98,13 @@ async def test_stream_text_raises_when_generation_fails():
         await llm.stream_text(system="s", messages=[{"role": "user", "content": "q"}], effort="low")
 
 
-def test_settings_pick_provider_default_model_and_require_its_key():
+def test_settings_pick_provider_default_model_and_key():
     s = Settings(provider="gemini", gemini_api_key="g-key", anthropic_api_key=None)
     assert s.model == "gemini-3.5-flash-lite"
     assert Settings(anthropic_api_key="k").model == "claude-opus-5-5"
-    with pytest.raises(ValueError, match="GEMINI_API_KEY"):
-        Settings(provider="gemini", gemini_api_key=None)
+    assert s.server_key == "g-key"
+    assert Settings(provider="gemini", gemini_api_key=None).server_key is None  # visitors bring their own
+    assert Settings(provider="gemini", gemini_api_key=" ").server_key is None
 
 
 def test_app_builds_a_gemini_llm_when_provider_is_gemini():

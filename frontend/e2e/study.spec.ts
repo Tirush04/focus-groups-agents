@@ -147,3 +147,33 @@ test('shows a validation error from the API', async ({ page }) => {
   await page.getByRole('button', { name: 'Run focus group' }).click()
   await expect(page.getByRole('alert')).toHaveText('Attachment must be a PDF under 10 MB')
 })
+
+test('a visitor adds their own API key, and it is sent only where needed', async ({ page }) => {
+  await serve(page, finished)
+  const seen: Record<string, string | undefined> = {}
+  page.on('request', r => { if (r.url().includes('/api/')) seen[`${r.method()} ${new URL(r.url()).pathname}`] = r.headers()['x-llm-key'] })
+  await page.route('**/api/config', route => route.fulfill({ json: { needs_key: true } }))
+  await page.route('**/api/key/check', route => route.request().headers()['x-llm-key'] === 'good-test-key'
+    ? route.fulfill({ status: 204 }) : route.fulfill({ status: 400, json: { detail: "The provider didn't accept that key" } }))
+
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: 'Run focus group' })).toBeDisabled()
+  await page.getByRole('link', { name: 'add your API key' }).click()
+  await page.getByLabel('API key', { exact: true }).fill('wrong-test-key')
+  await page.getByRole('button', { name: 'Check and save' }).click()
+  await expect(page.getByRole('alert')).toContainText("didn't accept")
+  await page.getByLabel('API key', { exact: true }).fill('good-test-key')
+  await page.getByRole('button', { name: 'Check and save' }).click()
+
+  await page.getByPlaceholder(/What it is, who it.s for/).fill('An AI meal-planning app for grad students at $12/month.')
+  await page.getByRole('button', { name: 'Run focus group' }).click()
+  await expect(page).toHaveURL(/studies\/1$/)
+  expect(seen['POST /api/studies']).toBe('good-test-key')
+  expect(seen['GET /api/studies']).toBeUndefined()
+  expect(seen['GET /api/studies/1/events']).toBeUndefined()
+  expect(await page.evaluate(() => localStorage.getItem('model-key'))).toBeNull()  // not remembered unless asked
+
+  await page.goto('/key')  // also works as a direct address, not only through the link
+  await page.getByRole('button', { name: 'Remove key' }).click()
+  expect(await page.evaluate(() => sessionStorage.getItem('model-key'))).toBeNull()
+})
