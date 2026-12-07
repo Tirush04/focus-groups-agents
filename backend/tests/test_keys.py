@@ -111,7 +111,7 @@ async def test_key_check(error, status, words):
         assert r.status_code == status and words in r.text
 
 
-@pytest.mark.parametrize("bad", [{"X-LLM-Provider": "openai"}, {"X-LLM-Key": "x" * 501}, {"X-LLM-Key": "two words"}])
+@pytest.mark.parametrize("bad", [{"X-LLM-Provider": "mistral"}, {"X-LLM-Key": "x" * 501}, {"X-LLM-Key": "two words"}])
 async def test_bad_key_headers_are_refused(bad):
     async with client(headers=ANA | bad) as c:
         assert (await c.post("/api/key/check")).status_code == 400

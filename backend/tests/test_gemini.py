@@ -1,3 +1,4 @@
+import asyncio
 from types import SimpleNamespace
 
 import pytest
@@ -114,7 +115,9 @@ def test_app_builds_a_gemini_llm_when_provider_is_gemini():
     assert isinstance(llm, GeminiLLM) and llm.model == "gemini-3.5-flash-lite"
 
 
-async def test_error_event_surfaces_its_reason():
+async def test_error_event_surfaces_its_reason(monkeypatch):
+    real = asyncio.sleep
+    monkeypatch.setattr(asyncio, "sleep", lambda s: real(0))
     events = [ev("error", error=SimpleNamespace(message="Quota exceeded for model", code=429))]
     llm, _ = make(events=events)
     with pytest.raises(LLMError, match="Quota exceeded"):
@@ -122,17 +125,17 @@ async def test_error_event_surfaces_its_reason():
 
 
 async def test_sdk_exceptions_become_llm_errors_without_echoing_the_request():
-    class RateLimited(Exception):
-        status_code = 429
+    class Broken(Exception):
+        status_code = 418
 
     class Failing(FakeInteractions):
         async def create(self, **kwargs):
-            raise RateLimited("secret request body here")
+            raise Broken("secret request body here")
 
     llm = GeminiLLM(SimpleNamespace(aio=SimpleNamespace(interactions=Failing())), model="m")
     for call in (llm.parse(Answer, system="s", messages=[{"role": "user", "content": "q"}], effort="low"),
                  llm.stream_text(system="s", messages=[{"role": "user", "content": "q"}], effort="low")):
-        with pytest.raises(LLMError, match="429") as exc:
+        with pytest.raises(LLMError, match="418") as exc:
             await call
         assert "secret" not in str(exc.value)
 
@@ -194,16 +197,21 @@ async def test_a_call_that_keeps_stalling_fails_cleanly():
         await llm.parse(Answer, system="s", messages=[{"role": "user", "content": "q"}], effort="low")
 
 
-async def test_a_stream_that_stalls_after_text_is_not_resent():
-    import asyncio
-
+async def test_a_stream_that_stalls_after_text_is_redone():
     class StallsMidStream(FakeInteractions):
+        calls = 0
+
         async def create(self, **kwargs):
+            self.calls += 1
+            if self.calls > 1:
+                return await super().create(**kwargs)
+
             async def stream():
                 yield ev("step.delta", delta=SimpleNamespace(type="text", text="partial"))
                 await asyncio.Event().wait()
             return stream()
 
-    llm = GeminiLLM(SimpleNamespace(aio=SimpleNamespace(interactions=StallsMidStream())), model="m", timeout_s=0.05)
-    with pytest.raises(LLMError, match="timed out"):
-        await llm.stream_text(system="s", messages=[{"role": "user", "content": "q"}], effort="low")
+    events = [ev("step.delta", delta=SimpleNamespace(type="text", text="whole")),
+              ev("interaction.completed", interaction=SimpleNamespace(status="completed"))]
+    llm = GeminiLLM(SimpleNamespace(aio=SimpleNamespace(interactions=StallsMidStream(events=events))), model="m", timeout_s=0.05)
+    assert await llm.stream_text(system="s", messages=[{"role": "user", "content": "q"}], effort="low") == "whole"

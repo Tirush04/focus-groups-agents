@@ -93,7 +93,7 @@ studies are held in memory.
 | Variable | Default | Notes |
 |---|---|---|
 | `PROVIDER` | `anthropic` | `gemini` (free tier) or `anthropic` (Claude) |
-| `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` | — | The server's key for the chosen provider. Leave it empty to run a **shared server**: each visitor adds their own key in the app and sees only their own studies |
+| `GEMINI_API_KEY` / `ANTHROPIC_API_KEY` | — | The server's key for the chosen provider. Leave it empty to run a **shared server**: each visitor adds their own Gemini or ChatGPT (OpenAI) key in the app and sees only their own studies |
 | `MODEL` | per provider | `gemini-3.5-flash-lite` / `claude-opus-5-5`. Gemini's larger free models (e.g. `gemini-3.6-flash`) write richer personas but often stall on the free tier. Cheaper Claude: `claude-sonnet-5-5`, `claude-haiku-5-5` |
 | `BUDGET_USD` | `3.0` | Claude only: per-study spend cap, shared by the study and its interviews. When it's hit the study stops cleanly and is marked failed. Gemini assumes the free tier and isn't metered; on a paid Gemini key, set a spend limit in Google AI Studio |
 | `APP_TOKEN` | unset | When set (16+ characters, e.g. `openssl rand -hex 32`), every `/api` route except `/api/health` requires `Authorization: Bearer <token>` |
@@ -104,7 +104,7 @@ studies are held in memory.
 | `CORS_ORIGINS` | `["http://localhost:5173"]` | Only needed when the UI is served from another origin |
 
 **Cost:** $0 on Gemini's free tier (rate-limited: the app runs at most 3 calls at once and retries when throttled, so a
-study takes about a minute on the default `gemini-3.5-flash-lite`; a call that stalls is re-sent, and fails the study cleanly after 3 attempts). On Claude, a typical study (8–10 personas, 3 rounds) costs about $0.70–1.20 on Opus 5.5,
+study takes about a minute on the default `gemini-3.5-flash-lite`; when a model stalls or is overloaded the next free Gemini model takes over, and the study fails cleanly if none answers). On Claude, a typical study (8–10 personas, 3 rounds) costs about $0.70–1.20 on Opus 5.5,
 or a few cents on Haiku 5.5. The live room shows spend as it
 accrues. Every call uses prompt caching: the transcript is sent as one block per turn, so each panelist's growing
 context stays a cached prefix.

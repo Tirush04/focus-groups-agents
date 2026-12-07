@@ -11,7 +11,7 @@ from sqlmodel import Session, select
 from app import accounts
 from app.config import DEFAULT_MODELS, Settings, get_settings
 from app.db import Study, make_engine
-from app.llm import LLM, GeminiLLM, Meter
+from app.llm import LLM, GeminiLLM, Meter, OpenAILLM
 from app.routes import require_token, router
 from app.web import LimitBody, web_router
 
@@ -30,13 +30,17 @@ def make_llm(provider: str, key: str, model: str):
         from google import genai
         from google.genai import types
 
-        client = genai.Client(
-            api_key=key,
-            # The free tier rate-limits bursts; back off and retry instead of failing the study.
-            http_options=types.HttpOptions(retry_options=types.HttpRetryOptions(
-                attempts=6, initial_delay=2.0, max_delay=60.0, http_status_codes=[429, 500, 503])))
+        # One try per request: GeminiLLM does the retrying, so it can switch models instead of repeating itself.
+        client = genai.Client(api_key=key, http_options=types.HttpOptions(
+            retry_options=types.HttpRetryOptions(attempts=1)))
         slots = asyncio.Semaphore(3)  # one limit per key, not per study
         return lambda meter: GeminiLLM(client, model, slots)
+
+    if provider == "openai":
+        from openai import AsyncOpenAI
+
+        openai = AsyncOpenAI(api_key=key, max_retries=5, timeout=90)
+        return lambda meter: OpenAILLM(openai, model, meter)
 
     client = AsyncAnthropic(api_key=key)
     return lambda meter: LLM(client, model, meter)

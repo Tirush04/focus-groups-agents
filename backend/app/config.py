@@ -7,7 +7,8 @@ from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
-DEFAULT_MODELS = {"anthropic": "claude-opus-5-5", "gemini": "gemini-3.5-flash-lite"}
+DEFAULT_MODELS = {"anthropic": "claude-opus-5-5", "gemini": "gemini-3.5-flash-lite", "openai": "gpt-6-luna"}
+VISITOR_PROVIDERS = ("gemini", "openai")  # the kinds of key a visitor can bring
 
 
 class Settings(BaseSettings):

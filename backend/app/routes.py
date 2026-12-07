@@ -13,9 +13,9 @@ from sqlmodel import Session, select
 from sse_starlette.sse import EventSourceResponse
 
 from app.accounts import profile, require_account
-from app.config import DEFAULT_MODELS
+from app.config import VISITOR_PROVIDERS
 from app.db import DISCUSSION_KINDS, INTERVIEW_KINDS, PersonaRow, Study, TurnRow
-from app.llm import Meter
+from app.llm import LLMError, Meter
 from app.panel import StudyRun
 from app.quotes import check_quotes
 from app.report import interview
@@ -107,7 +107,7 @@ def llm_for(request: Request):
     if key:
         provider = request.headers.get("x-llm-provider")
         # Strict on purpose: HTTP libraries quote a malformed header, so a bad key could reach the logs.
-        if provider not in DEFAULT_MODELS or not re.fullmatch(r"[\w.-]{10,500}", key, re.ASCII):
+        if provider not in VISITOR_PROVIDERS or not re.fullmatch(r"[\w.-]{10,500}", key, re.ASCII):
             raise HTTPException(400, "That API key doesn't look right")
         return lambda meter: state.user_llm(provider, key, meter)
     if state.llm_factory is None:
@@ -149,6 +149,8 @@ async def check_key(request: Request):
         async with asyncio.timeout(20):
             await make(Meter(0)).check()
     except Exception as e:  # noqa: BLE001 - never log or echo it: the error may quote the key
+        if isinstance(e, LLMError) and e.code == 429:  # a real key, but it can't be used; our own words, so safe
+            raise HTTPException(400, str(e)) from None
         if (getattr(e, "status_code", None) or getattr(e, "code", None)) in (400, 401, 403):
             raise HTTPException(400, "The provider didn't accept that key. Check it and try again") from None
         raise HTTPException(502, "Couldn't check the key just now. Try again in a minute") from None
@@ -274,8 +276,17 @@ async def chat(study_id: int, idx: int, body: ChatIn, request: Request):
     queue: asyncio.Queue[str | None] = asyncio.Queue()
 
     async def produce():
+        shown = ""
+
+        async def show(text: str):
+            nonlocal shown
+            shown += text
+            await queue.put(text)
+
         try:
-            answer = await interview(llm, spec, personas, idx, session, history, body.message, queue.put)
+            answer = await interview(llm, spec, personas, idx, session, history, body.message, show)
+            if shown.strip() != answer.strip():  # cut off halfway, and redone
+                await queue.put(f"\n\n[That was cut off. The full reply:]\n\n{answer}")
             with Session(state.engine) as s:
                 s.add(TurnRow(study_id=study_id, round=-1, persona_idx=idx, kind="interview_q", text=body.message))
                 s.add(TurnRow(study_id=study_id, round=-1, persona_idx=idx, kind="interview_a", text=answer))

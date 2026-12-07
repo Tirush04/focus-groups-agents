@@ -126,6 +126,23 @@ async def test_chat_error_is_visible_and_not_stored():
         assert (await c.get(f"/api/studies/{sid}")).json()["interviews"] == {}
 
 
+async def test_a_reply_that_had_to_be_redone_is_shown_whole():
+    class CutOff(FakeLLM):
+        async def stream_text(self, *, system, on_delta=None, **kw):
+            if "interviewing you" not in system:
+                return await super().stream_text(system=system, on_delta=on_delta, **kw)
+            await on_delta("I would")
+            return "Yes, I'd pay for it."
+
+    llm = CutOff(results())
+    app = create_app(Settings(anthropic_api_key="k", db_url=new_db_url()), llm_factory=lambda meter: llm)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://t") as c:
+        sid = (await c.post("/api/studies", data={"brief": BRIEF, "panel_size": 4, "rounds": 1})).json()["id"]
+        await wait_done(c, sid)
+        r = await c.post(f"/api/studies/{sid}/personas/0/chat", json={"message": "hi"})
+        assert r.text.startswith("I would") and r.text.endswith("Yes, I'd pay for it.")
+
+
 async def test_snapshot_when_no_live_channel():
     async with make_client() as c:
         sid = (await c.post("/api/studies", data={"brief": BRIEF, "panel_size": 4, "rounds": 1})).json()["id"]

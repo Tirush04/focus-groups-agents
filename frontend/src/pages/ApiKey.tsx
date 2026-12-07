@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { checkKey, clearKey, loadKey, saveKey, type Provider } from '../api'
+import { checkKey, clearKey, loadKey, readKey, saveKey, type Provider } from '../api'
 import { btn } from '../components/live/shared'
 
 const PROVIDERS: Record<Provider, { label: string; cost: string; url: string }> = {
   gemini: { label: 'Google Gemini', cost: 'Free. Google may use what you type to improve its products.', url: 'https://aistudio.google.com/api-keys' },
-  anthropic: { label: 'Anthropic Claude', cost: 'Paid: we estimate about $1 a study, charged to your account.', url: 'https://console.anthropic.com/settings/keys' },
+  openai: { label: 'ChatGPT (OpenAI)', cost: 'Not free: OpenAI needs at least $5 of API credit, and a ChatGPT subscription may not include any. We estimate a few cents a study.', url: 'https://platform.openai.com/api-keys' },
 }
 const field = 'mt-1.5 block min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2.5'
 
@@ -24,7 +24,7 @@ export default function ApiKey() {
     setBusy(true)
     setError('')
     try {
-      const entry = { provider, key: key.trim() }
+      const entry = readKey(key, provider)
       await checkKey(entry)
       saveKey(entry, remember)
       navigate('/')

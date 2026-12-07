@@ -166,7 +166,8 @@ test('a visitor adds their own API key, and it is sent only where needed', async
   await page.getByLabel('API key', { exact: true }).fill('wrong-test-key')
   await page.getByRole('button', { name: 'Check and save' }).click()
   await expect(page.getByRole('alert')).toContainText("didn't accept")
-  await page.getByLabel('API key', { exact: true }).fill('good-test-key')
+  await expect(page.getByLabel('AI provider').getByRole('option')).toHaveText(['Google Gemini', 'ChatGPT (OpenAI)'])
+  await page.getByLabel('API key', { exact: true }).fill(' "good-test-key" ')
   await page.getByRole('button', { name: 'Check and save' }).click()
 
   await page.getByPlaceholder(/What it is, who it.s for/).fill('An AI meal-planning app for grad students at $12/month.')
