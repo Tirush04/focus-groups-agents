@@ -6,6 +6,13 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env: { POSTGRES_PASSWORD: test }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    env: { TEST_POSTGRES_URL: "postgresql://postgres:test@localhost:5432/postgres" }
     defaults: { run: { working-directory: backend } }
     steps:
       - uses: actions/checkout@v4
@@ -34,5 +41,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - run: docker build -t fga .
+      - run: |
+          docker run -d --name fga -p 8000:8000 fga
+          for i in $(seq 30); do curl -sf localhost:8000/api/health && break; sleep 1; done
+          curl -sf localhost:8000/ | grep -q 'id="root"'
+          curl -sf localhost:8000/api/config | grep -q needs_key
       - run: docker build -t fga-backend backend
       - run: docker build -t fga-frontend frontend

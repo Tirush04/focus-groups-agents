@@ -1,6 +1,6 @@
 import { useEffect, useReducer, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { streamEvents } from '../api'
+import { stayAwake, streamEvents } from '../api'
 import Interview from '../components/Interview'
 import CallTheRoom from '../components/live/CallTheRoom'
 import Insights from '../components/live/Insights'
@@ -22,6 +22,12 @@ export default function StudyPage() {
     streamEvents(id, dispatch, ctrl.signal).catch(e => { if (!ctrl.signal.aborted) setStreamError(e.message) })
     return () => ctrl.abort()
   }, [id])
+
+  useEffect(() => {
+    if (s.ended) return
+    const timer = setInterval(stayAwake, 5 * 60_000)
+    return () => clearInterval(timer)
+  }, [s.ended])
 
   const title = s.spec?.product_name ?? 'Setting up the study…'
   const progress = progressLabel(s)

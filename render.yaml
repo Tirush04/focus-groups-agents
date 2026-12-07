@@ -1,0 +1,13 @@
+# Free hosting on Render: New > Blueprint, pick this repository, fill in the blanks. Steps: docs/launch.md
+services:
+  - type: web
+    name: focus-groups-agents
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    autoDeployTrigger: checksPass
+    envVars:
+      - { key: GOOGLE_CLIENT_ID, sync: false }  # turns on sign-in
+      - { key: DB_URL, sync: false }            # Postgres address; without it, data is lost when the site sleeps
+      - { key: ADMIN_EMAILS, sync: false }      # who sees the Users page
+      - { key: CONTACT_EMAIL, sync: false }     # shown on the privacy page

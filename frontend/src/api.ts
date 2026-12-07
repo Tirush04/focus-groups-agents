@@ -43,7 +43,7 @@ export function saveKey(k: ModelKey, remember: boolean) {
 }
 const keyHeaders = (k = loadKey()): Record<string, string> => (k ? { 'X-LLM-Provider': k.provider, 'X-LLM-Key': k.key } : {})
 export const checkKey = (k: ModelKey) => request('/api/key/check', { method: 'POST', headers: keyHeaders(k) })
-export const needsKey = async (): Promise<boolean> => !loadKey() && (await (await request('/api/config')).json()).needs_key
+export const needsKey = async (): Promise<boolean> => !loadKey() && (await getConfig()).needs_key
 
 /** A random id for this browser, so on a shared server people see only their own studies. */
 function visitorId(): string {
@@ -61,7 +61,9 @@ const authHeaders = (): Record<string, string> => {
 
 async function request(path: string, init: RequestInit = {}): Promise<Response> {
   const res = await fetch(path, { ...init, headers: { ...authHeaders(), ...init.headers } })
-  if (res.status === 401) {
+  if (res.status === 401 && (await res.clone().json().catch(() => ({}))).detail === 'Sign in first') {
+    window.dispatchEvent(new Event(SIGNED_OUT))
+  } else if (res.status === 401) {
     const token = window.prompt('This server needs an access token:')
     if (token) {
       localStorage.setItem('token', token)
@@ -75,6 +77,24 @@ async function request(path: string, init: RequestInit = {}): Promise<Response> 
   }
   return res
 }
+
+/** Fired when the server says nobody is signed in (any more). */
+export const SIGNED_OUT = 'signed-out'
+export type Me = { email: string; name: string; wants_email: boolean; is_admin: boolean }
+/** A google_client_id means a public site, where people sign in. */
+export type Config = { needs_key: boolean; google_client_id: string; contact_email: string; user: Me | null }
+export type AppUser = Omit<Me, 'is_admin'> & { created_at: number; last_seen: number; visits: number; studies: number }
+const send = (method: string, path: string, body: object) =>
+  request(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+export const getConfig = async (): Promise<Config> => (await request('/api/config')).json()
+export const signIn = (credential: string, wants_email: boolean) => send('POST', '/api/signin', { credential, wants_email })
+export const signOut = () => request('/api/signout', { method: 'POST' })
+export const setWantsEmail = (wants_email: boolean) => send('PATCH', '/api/me', { wants_email })
+export const deleteAccount = () => request('/api/me', { method: 'DELETE' })
+export const listUsers = async (): Promise<AppUser[]> => (await request('/api/admin/users')).json()
+
+/** Free hosts switch a site off when nobody calls it, which would end a study that is still going. */
+export const stayAwake = () => fetch('/api/health').catch(() => {})
 
 export const createStudy = async (form: FormData): Promise<number> =>
   (await (await request('/api/studies', { method: 'POST', body: form, headers: keyHeaders() })).json()).id

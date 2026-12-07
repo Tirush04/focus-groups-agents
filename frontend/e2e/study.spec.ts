@@ -45,7 +45,10 @@ const finished = [
   { type: 'end' },
 ]
 
+const config = (page: Page) => page.route('**/api/config', route => route.fulfill({ json: { needs_key: false, google_client_id: '', contact_email: '', user: null } }))
+
 async function serve(page: Page, events: object[]) {
+  await config(page)
   await page.route('**/api/studies', route => route.request().method() === 'POST'
     ? route.fulfill({ status: 201, json: { id: 1 } }) : route.fulfill({ json: [] }))
   await page.route('**/api/studies/1/events', route => route.fulfill({
@@ -139,6 +142,7 @@ test('finished study: reveal, highlighted words, report and interview', async ({
 })
 
 test('shows a validation error from the API', async ({ page }) => {
+  await config(page)
   await page.route('**/api/studies', route => route.request().method() === 'POST'
     ? route.fulfill({ status: 422, json: { detail: 'Attachment must be a PDF under 10 MB' } })
     : route.fulfill({ json: [] }))

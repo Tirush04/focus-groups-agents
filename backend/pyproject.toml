@@ -11,6 +11,9 @@ dependencies = [
   "sse-starlette>=2.1",
   "python-multipart>=0.0.20",
   "google-genai>=3.6",
+  "google-auth[requests]>=2.40",
+  "cachecontrol>=0.14",
+  "psycopg[binary]>=3.2",
 ]
 
 [project.optional-dependencies]

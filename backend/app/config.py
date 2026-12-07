@@ -1,3 +1,4 @@
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -19,6 +20,11 @@ class Settings(BaseSettings):
     budget_usd: float = 3.0  # hard cap per study
     db_url: str = f"sqlite:///{(BACKEND_DIR / 'focus.db').as_posix()}"
     app_token: SecretStr | None = None  # set when exposed beyond localhost
+    # A public site: people sign in with Google, bring their own model key and see only their own studies.
+    google_client_id: str = ""
+    admin_emails: str = ""  # comma-separated; these people see who uses the app
+    contact_email: str = ""  # shown on the privacy page
+    web_dir: str = ""  # the built web page, when one container serves everything
     cors_origins: list[str] = ["http://localhost:5173"]
 
     @field_validator("app_token")
@@ -29,9 +35,20 @@ class Settings(BaseSettings):
             raise ValueError("APP_TOKEN must be at least 16 characters (or unset to disable auth)")
         return v
 
+    @field_validator("db_url")
+    @classmethod
+    def postgres_driver(cls, v: str) -> str:
+        return re.sub(r"^postgres(ql)?://", "postgresql+psycopg://", v)  # hosts give out the short form
+
+    @property
+    def admins(self) -> set[str]:
+        return {e.strip().lower() for e in self.admin_emails.split(",") if e.strip()}
+
     @property
     def server_key(self) -> str | None:
         """The server's own model key. None = a shared server, where every visitor brings their own."""
+        if self.google_client_id:  # strangers must never spend the owner's key
+            return None
         key = self.gemini_api_key if self.provider == "gemini" else self.anthropic_api_key
         return (key.get_secret_value().strip() or None) if key else None
 

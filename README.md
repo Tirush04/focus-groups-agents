@@ -81,6 +81,13 @@ docker compose up --build                   # http://localhost:8080 (bound to lo
 
 nginx serves the UI and proxies `/api` with buffering off, so the live stream works. SQLite lives in the `data` volume.
 
+## Put it online
+
+[docs/launch.md](docs/launch.md) walks through free hosting (Render and Neon). The root `Dockerfile` is the whole app in one container. With
+`GOOGLE_CLIENT_ID` set, people sign in with Google, bring their own model key and see only their own studies. The addresses in
+`ADMIN_EMAILS` get a **Users** page: who uses the app, how often, and a mailing list of those who agreed to be emailed. Run one instance only: live
+studies are held in memory.
+
 ## Configuration (`backend/.env`)
 
 | Variable | Default | Notes |
@@ -90,7 +97,10 @@ nginx serves the UI and proxies `/api` with buffering off, so the live stream wo
 | `MODEL` | per provider | `gemini-3.5-flash-lite` / `claude-opus-5-5`. Gemini's larger free models (e.g. `gemini-3.6-flash`) write richer personas but often stall on the free tier. Cheaper Claude: `claude-sonnet-5-5`, `claude-haiku-5-5` |
 | `BUDGET_USD` | `3.0` | Claude only: per-study spend cap, shared by the study and its interviews. When it's hit the study stops cleanly and is marked failed. Gemini assumes the free tier and isn't metered; on a paid Gemini key, set a spend limit in Google AI Studio |
 | `APP_TOKEN` | unset | When set (16+ characters, e.g. `openssl rand -hex 32`), every `/api` route except `/api/health` requires `Authorization: Bearer <token>` |
-| `DB_URL` | `backend/focus.db` (SQLite) | |
+| `DB_URL` | `backend/focus.db` (SQLite) | Or a `postgresql://` address |
+| `GOOGLE_CLIENT_ID` | unset | Turns on sign-in, as above. The server's own model key is then never used |
+| `ADMIN_EMAILS` / `CONTACT_EMAIL` | unset | Who sees the Users page (comma-separated) / shown on the privacy page |
+| `WEB_DIR` | unset | Folder of the built web page, when the API should serve it too |
 | `CORS_ORIGINS` | `["http://localhost:5173"]` | Only needed when the UI is served from another origin |
 
 **Cost:** $0 on Gemini's free tier (rate-limited: the app runs at most 3 calls at once and retries when throttled, so a
@@ -104,6 +114,7 @@ context stays a cached prefix.
 - **Spend:** each study has a hard budget, shared with its follow-up interviews, and at most 3 studies or interview
   replies run at once (HTTP 429 beyond that). Also set a monthly spend limit on your API key in the Anthropic Console.
 - **Visitors' keys:** a key entered in the app stays in that browser and is sent only to check it, start a study or interview a panelist. The server holds it in memory while that work runs and never saves or logs it. Serve a shared site over HTTPS only. A server that has its own key is private: everyone who can open it sees every study.
+- **Sign-in:** Google confirms who someone is; the app keeps a session cookie (HttpOnly, Secure, only its hash is stored) for 30 days. Admins see who uses the app, not their studies. People can delete their account and everything in it.
 - **Local use:** the backend refuses requests that browsers label cross-site, so a malicious page can't start paid
   studies against your local server. Docker publishes the UI on `127.0.0.1` only.
 - **Exposing it on a server:** set `APP_TOKEN`, and put a TLS-terminating proxy (e.g. Caddy) in front of port 8080,
@@ -121,11 +132,11 @@ cd frontend && npm test && npm run build && npx playwright test
 ```
 
 Tests never call the real API: the backend uses a fake LLM, and the Playwright e2e test mocks `/api`. CI
-(`.github/workflows/ci.yml`) runs all of it and builds both Docker images.
+(`.github/workflows/ci.yml`) runs all of it and builds the Docker images.
 
 Code layout: `backend/app/llm.py` is the only module that talks to Claude (structured output, streaming, refusal
 handling, server-side fallbacks, cost metering). `panel.py` runs a study and `report.py` writes the readout and handles
-interviews. `routes.py` holds the HTTP API, SSE and the event channel. The frontend is two pages driven by a pure
+interviews. `routes.py` holds the HTTP API, SSE and the event channel. `accounts.py` is sign-in and the Users page. A study page is driven by a pure
 event reducer (`src/studyState.ts`).
 
 ### API
@@ -137,6 +148,9 @@ event reducer (`src/studyState.ts`).
 | `POST` | `/api/studies/{id}/approve` | approve a study in `review`: `{summary, research_questions, is_free, personas}` |
 | `GET` | `/api/studies/{id}/events` | SSE: live replay of the run, or a snapshot if it finished earlier |
 | `POST` | `/api/studies/{id}/personas/{idx}/chat` | `{message}` → streamed plain-text reply |
+| `POST` | `/api/signin` · `/api/signout` | `{credential, wants_email}` (Google ID token) · end the session |
+| `PATCH` · `DELETE` | `/api/me` | `{wants_email}` · delete the account and its studies |
+| `GET` | `/api/admin/users` · `/api/admin/users.csv` | admins: everyone · only those who agreed to email |
 | `GET` | `/api/health` | liveness |
 
 ## Credits

@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 from sse_starlette.sse import EventSourceResponse
 
+from app.accounts import profile, require_account
 from app.config import DEFAULT_MODELS
 from app.db import DISCUSSION_KINDS, INTERVIEW_KINDS, PersonaRow, Study, TurnRow
 from app.llm import Meter
@@ -22,6 +23,7 @@ from app.schemas import Persona, Review, StudySpec
 
 log = logging.getLogger(__name__)
 MAX_PDF_BYTES = 10 * 1024 * 1024
+MAX_UNFINISHED = 3  # per visitor, including studies waiting for their approval
 MAX_ACTIVE = 3  # concurrent studies + interview replies; bounds spend from runaway clients
 
 
@@ -81,6 +83,8 @@ def visitor(request: Request) -> str:
     """Who is asking, on a shared server. Empty on a private one (its owner sees everything)."""
     if request.app.state.llm_factory:
         return ""
+    if request.app.state.settings.google_client_id:
+        return require_account(request).id
     given = request.headers.get("x-visitor", "")
     if not 32 <= len(given) <= 100:
         raise HTTPException(400, "Reload the page and try again")
@@ -132,11 +136,14 @@ def load(request: Request, study_id: int):
 
 @router.get("/config")
 def config(request: Request):
-    return {"needs_key": request.app.state.llm_factory is None}
+    settings = request.app.state.settings
+    return {"needs_key": request.app.state.llm_factory is None, "google_client_id": settings.google_client_id,
+            "contact_email": settings.contact_email, "user": profile(request)}
 
 
 @router.post("/key/check", status_code=204)
 async def check_key(request: Request):
+    visitor(request)  # signed in, on a public site
     make = llm_for(request)
     try:
         async with asyncio.timeout(20):
@@ -155,7 +162,7 @@ async def create_study(
     rounds: Annotated[int, Form(ge=1, le=5)] = 3,
     pdf: Annotated[UploadFile | None, File()] = None,
 ):
-    make_llm, owner = llm_for(request), visitor(request)
+    owner, make_llm = visitor(request), llm_for(request)
     data = None
     if pdf is not None:
         data = await pdf.read(MAX_PDF_BYTES + 1)
@@ -164,6 +171,8 @@ async def create_study(
     state = request.app.state
     if active(state) >= limit(state):  # check before creating the row
         raise HTTPException(429, "Too much work in progress; try again when a study finishes")
+    if owner and sum(run.owner == owner for run in state.runs.values()) >= MAX_UNFINISHED:
+        raise HTTPException(429, f"You have {MAX_UNFINISHED} unfinished studies. Finish one first")
     llm = make_llm(Meter(state.settings.budget_usd))
     with Session(state.engine) as s:
         study = Study(brief=brief, panel_size=panel_size, rounds=rounds, owner=owner)
@@ -173,7 +182,7 @@ async def create_study(
 
     channel = state.channels[study_id] = Channel()
     run = state.runs[study_id] = StudyRun(study_id, llm, state.engine, channel.publish)
-    task = spawn(state, run.run(pdf=data))
+    run.owner, run.task = owner, (task := spawn(state, run.run(pdf=data)))
     task.add_done_callback(lambda _: state.runs.pop(study_id, None))
     # Once the run ends the DB holds the final state; later viewers get a snapshot, not a replay.
     task.add_done_callback(lambda _: state.channels.pop(study_id, None))

@@ -37,7 +37,7 @@ def client(used=None, server_key=None, headers=ANA, check=None, url=None):
 
 async def test_without_a_server_key_visitors_must_bring_one():
     async with client(headers={"X-Visitor": ANA["X-Visitor"]}) as c:
-        assert (await c.get("/api/config")).json() == {"needs_key": True}
+        assert (await c.get("/api/config")).json()["needs_key"] is True
         r = await c.post("/api/studies", data=STUDY)
         assert r.status_code == 400 and "API key" in r.json()["detail"]
         assert (await c.get("/api/studies")).json() == []
@@ -55,7 +55,7 @@ async def test_the_visitors_key_runs_their_study_and_interview():
 async def test_with_a_server_key_it_is_used_unless_the_visitor_brings_one():
     used = []
     async with client(used, server_key="owner", headers={}) as c:
-        assert (await c.get("/api/config")).json() == {"needs_key": False}
+        assert (await c.get("/api/config")).json()["needs_key"] is False
         await wait_done(c, (await c.post("/api/studies", data=STUDY)).json()["id"])
         await wait_done(c, (await c.post("/api/studies", data=STUDY, headers=ANA)).json()["id"])
         assert len((await c.get("/api/studies")).json()) == 2  # a private server: its owner sees everything

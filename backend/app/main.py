@@ -3,15 +3,17 @@ import json
 import logging
 
 from anthropic import AsyncAnthropic
-from fastapi import FastAPI, Request
+from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlmodel import Session, select
 
+from app import accounts
 from app.config import DEFAULT_MODELS, Settings, get_settings
 from app.db import Study, make_engine
 from app.llm import LLM, GeminiLLM, Meter
-from app.routes import router
+from app.routes import require_token, router
+from app.web import LimitBody, web_router
 
 
 class JsonFormatter(logging.Formatter):
@@ -45,7 +47,8 @@ def make_user_llm(provider: str, key: str, meter: Meter):
     return make_llm(provider, key, DEFAULT_MODELS[provider])(meter)
 
 
-def create_app(settings: Settings | None = None, llm_factory=None, user_llm=make_user_llm) -> FastAPI:
+def create_app(settings: Settings | None = None, llm_factory=None, user_llm=make_user_llm,
+               verify_google=accounts.verify_google) -> FastAPI:
     settings = settings or get_settings()
     handler = logging.StreamHandler()
     handler.setFormatter(JsonFormatter())
@@ -63,15 +66,20 @@ def create_app(settings: Settings | None = None, llm_factory=None, user_llm=make
 
     app = FastAPI(title="Focus Groups Agents", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings, app.state.engine, app.state.llm_factory = settings, engine, llm_factory
-    app.state.user_llm = user_llm
+    app.state.user_llm, app.state.verify_google = user_llm, verify_google
     app.state.channels, app.state.runs, app.state.tasks = {}, {}, set()
     app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["*"],
                        allow_headers=["*"])
+    app.add_middleware(LimitBody)
     app.include_router(router)
+    app.include_router(accounts.router, dependencies=[Depends(require_token)])
 
     @app.get("/api/health")
     def health():
         return {"status": "ok", "provider": settings.provider, "model": settings.model}
+
+    if settings.web_dir:
+        app.include_router(web_router(settings.web_dir))  # last: it answers every other address
 
     @app.exception_handler(Exception)
     async def unhandled(request: Request, exc: Exception):

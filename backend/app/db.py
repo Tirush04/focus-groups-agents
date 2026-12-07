@@ -20,7 +20,23 @@ class Study(SQLModel, table=True):
     spec_json: str | None = None
     cost_usd: float = 0.0
     report_md: str | None = None
-    owner: str = ""  # hash of the visitor's id on a shared server; empty on a private one
+    owner: str = ""  # hash of the visitor's id on a shared server; an Account id on a public one; empty on a private one
+
+
+class Account(SQLModel, table=True):
+    id: str = Field(primary_key=True)  # Google's id for the person; also the owner of their studies
+    email: str
+    name: str = ""
+    wants_email: bool = False  # agreed to be emailed about the app
+    created_at: int  # Unix seconds
+    last_seen: int
+    visits: int = 1
+
+
+class Login(SQLModel, table=True):
+    id: str = Field(primary_key=True)  # hash of the session cookie
+    account_id: str = Field(foreign_key="account.id", index=True)
+    expires_at: int
 
 
 class PersonaRow(SQLModel, table=True):
@@ -53,6 +69,7 @@ def make_engine(url: str):
     engine = create_engine(
         url,
         connect_args={"check_same_thread": False} if url.startswith("sqlite") else {},
+        pool_pre_ping=True,  # hosted databases drop idle connections
         poolclass=StaticPool if url == "sqlite://" else None,  # in-memory: one shared connection
     )
     SQLModel.metadata.create_all(engine)
