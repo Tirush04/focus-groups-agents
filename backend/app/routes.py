@@ -153,7 +153,9 @@ async def check_key(request: Request):
             raise HTTPException(400, str(e)) from None
         if (getattr(e, "status_code", None) or getattr(e, "code", None)) in (400, 401, 403):
             raise HTTPException(400, "The provider didn't accept that key. Check it and try again") from None
-        raise HTTPException(502, "Couldn't check the key just now. Try again in a minute") from None
+        log.warning("key check failed: %s", type(e).__name__)
+        why = {LLMError: str(e), TimeoutError: "The provider took too long to answer."}.get(type(e), "Try again in a minute.")
+        raise HTTPException(502, f"Couldn't check the key just now. {why}") from None
 
 
 @router.post("/studies", status_code=201)
@@ -176,6 +178,8 @@ async def create_study(
     if owner and sum(run.owner == owner for run in state.runs.values()) >= MAX_UNFINISHED:
         raise HTTPException(429, f"You have {MAX_UNFINISHED} unfinished studies. Finish one first")
     llm = make_llm(Meter(state.settings.budget_usd))
+    if data and not getattr(llm, "reads_pdf", True):
+        raise HTTPException(422, "Groq can't read PDFs. Paste the text into the brief, or use a Gemini key")
     with Session(state.engine) as s:
         study = Study(brief=brief, panel_size=panel_size, rounds=rounds, owner=owner)
         s.add(study)

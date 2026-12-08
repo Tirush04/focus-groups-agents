@@ -1,4 +1,4 @@
-"""The only module that talks to model APIs (Claude, Gemini or ChatGPT): structured output, streaming, cost."""
+"""The only module that talks to model APIs (Claude, Gemini, ChatGPT or Groq): structured output, streaming, cost."""
 import asyncio
 import re
 from collections.abc import Awaitable, Callable
@@ -32,6 +32,12 @@ def explain(name: str, e: Exception) -> LLMError:
         why = f"This {name} key's limit for today is used up (HTTP 429). Try again tomorrow, or use another key."
     elif code == 429:
         why = f"This {name} key has reached its usage limit (HTTP 429). Wait a few minutes, or use another key."
+    elif code == 413 and name == "Groq":
+        why = "This study is too long for Groq's free plan. Use fewer panelists and rounds, or a Gemini key."
+    elif code == 404:
+        why = f"This {name} key can't use the model this app needs (HTTP 404). Try another key."
+    elif code is None and "Connect" in type(e).__name__:
+        why = f"Couldn't reach {name}. It isn't your key. Try again in a minute."
     elif code in (500, 503):
         why = f"{name} is overloaded right now (HTTP {code}). It isn't your key. Try again in a few minutes."
     else:
@@ -350,3 +356,94 @@ class OpenAILLM:
                 final = event.response
         self._check(final)
         return "".join(parts)
+
+
+# Groq's free plan allows each of these 8,000 tokens a minute, counting the room a request reserves for its answer.
+GROQ = ("openai/gpt-oss-120b", "qwen/qwen3.8-27b", "openai/gpt-oss-20b")
+GROQ_TOKENS = 7800
+GROQ_ROOM = {"low": 1200, "medium": 3000, "high": GROQ_TOKENS}  # for an answer, by effort
+
+
+class GroqLLM:
+    """Same interface as LLM, on Groq's free plan: spreads the work over its models and waits when all are busy."""
+
+    cost_usd = 0.0
+    reads_pdf = False
+
+    def __init__(self, client, model: str, slots: asyncio.Semaphore, timeout_s: float = 300):
+        self.client, self.timeout_s, self._slots = client, timeout_s, slots
+        self.models = [model, *(m for m in GROQ if m != model)]
+
+    async def check(self) -> None:
+        """Raises unless the key really produces an answer."""
+        try:
+            await self.client.chat.completions.create(model=self.models[0], max_completion_tokens=50,
+                                                      messages=[{"role": "user", "content": "Reply with OK."}])
+        except Exception as e:
+            raise explain("Groq", e) from e
+
+    async def _ask(self, read, system: str, messages: list, effort: str, **extra):
+        """read(reply) -> the finished answer, or an LLMError if the model's answer is no good."""
+        chat = [{"role": "system", "content": system}] + [
+            {"role": m["role"], "content": m["content"] if isinstance(m["content"], str)
+             else "\n\n".join(b["text"] for b in m["content"])} for m in messages]
+        free = GROQ_TOKENS - len(f"{chat}{extra}") // 4
+        if free < 1000:
+            raise explain("Groq", SimpleNamespace(code=413))
+        room, error = min(free, GROQ_ROOM[effort]), LLMError("Groq timed out.")
+        try:
+            async with self._slots, asyncio.timeout(self.timeout_s):
+                for _ in range(8):
+                    waits, hopeless = [], True  # hopeless: nothing that waiting would fix
+                    for _ in GROQ:
+                        self.models.append(model := self.models.pop(0))  # take turns
+                        try:
+                            # Little thinking: it would eat the room for the answer.
+                            answer = await read(await self.client.chat.completions.create(
+                                model=model, messages=chat, max_completion_tokens=room, reasoning_effort="low",
+                                extra_body={"include_reasoning": False}, **extra))
+                            if not isinstance(answer, LLMError):
+                                return answer
+                            error, room, hopeless = answer, min(free, room * 2), False
+                        except Exception as e:
+                            error = explain("Groq", e)
+                            if error.code in (401, 403, 413) or (error.code == 400 and getattr(e, "code", "") != "json_validate_failed"):
+                                raise error from e
+                            hopeless = hopeless and (error.code == 404 or "today" in str(error))
+                            after = e.response.headers.get("retry-after") if getattr(e, "response", None) else None
+                            waits.append(float(after) if after and after.isdigit() else 10)
+                    if hopeless:
+                        break
+                    await asyncio.sleep(min([60, *waits]))
+        except TimeoutError:
+            pass
+        raise error
+
+    async def parse(self, schema, *, system: str, messages: list, effort: str):
+        async def read(reply):
+            try:
+                return schema.model_validate_json(reply.choices[0].message.content or "")
+            except ValidationError as e:
+                return LLMError(f"Groq returned invalid structured output: {e.error_count()} error(s).")
+
+        return await self._ask(read, system, messages, effort, response_format={"type": "json_schema", "json_schema": {
+            "name": schema.__name__, "schema": strict_schema(schema), "strict": True}})
+
+    async def stream_text(self, *, system: str, messages: list, effort: str,
+                          on_delta: Callable[[str], Awaitable[None]] | None = None) -> str:
+        shown = False  # an answer that gets cut off is redone off screen; the caller shows the finished one
+
+        async def read(stream):
+            nonlocal shown
+            parts, show, finish = [], on_delta and not shown, None
+            async for chunk in stream:
+                for choice in chunk.choices:
+                    finish = choice.finish_reason or finish
+                    if choice.delta.content:
+                        parts.append(choice.delta.content)
+                        if show:
+                            shown = True
+                            await on_delta(choice.delta.content)
+            return "".join(parts) if finish == "stop" else LLMError(f"Groq did not finish ({finish or 'cut off'}).")
+
+        return await self._ask(read, system, messages, effort, stream=True)

@@ -11,7 +11,7 @@ from sqlmodel import Session, select
 from app import accounts
 from app.config import DEFAULT_MODELS, Settings, get_settings
 from app.db import Study, make_engine
-from app.llm import LLM, GeminiLLM, Meter, OpenAILLM
+from app.llm import LLM, GeminiLLM, GroqLLM, Meter, OpenAILLM
 from app.routes import require_token, router
 from app.web import LimitBody, web_router
 
@@ -41,6 +41,13 @@ def make_llm(provider: str, key: str, model: str):
 
         openai = AsyncOpenAI(api_key=key, max_retries=5, timeout=90)
         return lambda meter: OpenAILLM(openai, model, meter)
+
+    if provider == "groq":
+        from openai import AsyncOpenAI
+
+        groq = AsyncOpenAI(api_key=key, base_url="https://api.groq.com/openai/v1", max_retries=0, timeout=90)
+        slots = asyncio.Semaphore(3)
+        return lambda meter: GroqLLM(groq, model, slots)
 
     client = AsyncAnthropic(api_key=key)
     return lambda meter: LLM(client, model, meter)

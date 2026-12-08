@@ -87,7 +87,7 @@ export function Privacy({ contact }: { contact: Config['contact_email'] }) {
       <h2>Your API key</h2>
       <p>It stays in your browser. It passes through our server while a study or interview runs, and is never saved there.</p>
       <h2>Who sees it</h2>
-      <p>The site's owner sees the list of people who use the app. The app shows your studies only to you, though whoever runs the server could reach its database. What you type goes to the AI provider whose key you use (Google or OpenAI). On Gemini's free plan, Google may use it to improve its products. We don't sell or share anything else.</p>
+      <p>The site's owner sees the list of people who use the app. The app shows your studies only to you, though whoever runs the server could reach its database. What you type goes to the AI provider whose key you use (Google, Groq or OpenAI). On Gemini's free plan, Google may use it to improve its products. We don't sell or share anything else.</p>
       <h2>Email</h2>
       <p>We only email you about the app if you tick the box. You can change that on your account page at any time.</p>
       <h2>Cookies</h2>

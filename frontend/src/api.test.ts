@@ -5,12 +5,12 @@ beforeEach(() => { localStorage.clear(); sessionStorage.clear() })
 
 test.each([
   ['  AQ.Ab8-x_1234567 \n', 'gemini'], ['"AIzaSy1234567890"', 'gemini'], ['GEMINI_API_KEY=AIzaSy1234567890', 'gemini'],
-  ['​AIzaSy12345 67890', 'gemini'], ['OPENAI_API_KEY="sk-proj-1234567890"', 'openai'], ['“sk-1234567890”', 'openai'],
+  ['​AIzaSy12345 67890', 'gemini'], ['OPENAI_API_KEY="sk-proj-1234567890"', 'openai'], ['“sk-1234567890”', 'openai'], ['GROQ_API_KEY=gsk_1234567890', 'groq'],
 ])('a pasted key is cleaned up and its provider recognised: %s', (pasted, provider) => {
-  for (const chosen of ['gemini', 'openai'] as const) {
+  for (const chosen of ['gemini', 'openai', 'groq'] as const) {
     const k = readKey(pasted, chosen)
     expect(k.provider).toBe(provider)
-    expect(k.key).toMatch(/^(AQ\.Ab8-x_1234567|AIzaSy1234567890|sk-proj-1234567890|sk-1234567890)$/)
+    expect(k.key).toMatch(/^(AQ\.Ab8-x_1234567|AIzaSy1234567890|sk-proj-1234567890|sk-1234567890|gsk_1234567890)$/)
   }
 })
 

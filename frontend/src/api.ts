@@ -31,20 +31,20 @@ export type Quote = { quote: string; said_by: string | null }
 export type StudyEvent = { type: string; [key: string]: unknown }
 
 // ---- The visitor's own model key. It stays in this browser and goes to our server only with requests that need it.
-export type Provider = 'gemini' | 'openai'
+export type Provider = 'gemini' | 'groq' | 'openai'
 export type ModelKey = { provider: Provider; key: string }
 export function loadKey(): ModelKey | null {
   try {
     const k: ModelKey | null = JSON.parse(sessionStorage.getItem('model-key') ?? localStorage.getItem('model-key') ?? 'null')
-    return k && ['gemini', 'openai'].includes(k.provider) ? k : null  // others were offered once
+    return k && ['gemini', 'groq', 'openai'].includes(k.provider) ? k : null  // others were offered once
   } catch { return null }
 }
 /** What someone meant to paste: no stray spaces, quotes or NAME= in front, and the provider the key itself shows. */
 export function readKey(pasted: string, chosen: Provider): ModelKey {
   const key = pasted.replace(/[\s"'`\u201c\u201d\u2018\u2019\u200b-\u200d\ufeff]/g, '').replace(/^\w+=/, '')
-  if (key.startsWith('sk-ant-')) throw new Error("That's a Claude key. Use a Google Gemini or ChatGPT key.")
+  if (key.startsWith('sk-ant-')) throw new Error("That's a Claude key. Use a Google Gemini, Groq or ChatGPT key.")
   if (!/^[A-Za-z0-9_.-]{10,500}$/.test(key)) throw new Error("That doesn't look like an API key. Copy it again from the provider's page.")
-  return { key, provider: key.startsWith('sk-') ? 'openai' : /^(AIza|AQ\.)/.test(key) ? 'gemini' : chosen }
+  return { key, provider: key.startsWith('sk-') ? 'openai' : key.startsWith('gsk_') ? 'groq' : /^(AIza|AQ\.)/.test(key) ? 'gemini' : chosen }
 }
 export function clearKey() { sessionStorage.removeItem('model-key'); localStorage.removeItem('model-key') }
 export function saveKey(k: ModelKey, remember: boolean) {

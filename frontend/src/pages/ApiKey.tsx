@@ -5,6 +5,7 @@ import { btn } from '../components/live/shared'
 
 const PROVIDERS: Record<Provider, { label: string; cost: string; url: string }> = {
   gemini: { label: 'Google Gemini', cost: 'Free. Google may use what you type to improve its products.', url: 'https://aistudio.google.com/api-keys' },
+  groq: { label: 'Groq (GPT and Qwen models)', cost: "Free. Slower than Gemini, about five studies a day, and it can't read PDFs.", url: 'https://console.groq.com/keys' },
   openai: { label: 'ChatGPT (OpenAI)', cost: 'Not free: OpenAI needs at least $5 of API credit, and a ChatGPT subscription may not include any. We estimate a few cents a study.', url: 'https://platform.openai.com/api-keys' },
 }
 const field = 'mt-1.5 block min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 py-2.5'
